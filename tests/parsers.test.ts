@@ -65,7 +65,7 @@ describe("contieneAprobado", () => {
   })
 
   test.each(["No aprobado, falta la cotización", "Desaprobado"])(
-    "riesgo aceptado S27, las negaciones dan true: %p",
+    "riesgo aceptado (SOLUCION.md, supuesto 7): las negaciones dan true: %p",
     (cuerpo) => {
       expect(contieneAprobado(cuerpo)).toBe(true)
     },
