@@ -211,3 +211,11 @@ describe("oc_crear", () => {
     expect(filas.every((f) => /,\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(f))).toBe(true)
   })
 })
+
+describe("oc_construir_payload con bloqueos", () => {
+  test("sol-003: el proveedor existe pero RC2 bloquea, así que no construye", async () => {
+    const { construido } = await preparar("sol-003")
+    expect(construido.ok).toBe(false)
+    if (!construido.ok) expect(construido.error).toContain("RC2")
+  })
+})

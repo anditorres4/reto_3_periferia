@@ -71,7 +71,12 @@ export const construir_payload = herramienta({
       if (!p.ok) return fail(`${p.error}. Vuelve a llamar a oc_leer_paquete y pasa su resultado sin modificarlo.`)
       const maestros = await cargarMaestros(ctx.directory)
       if (!maestros.ok) return fail(`No se pudieron cargar los maestros: ${maestros.error}`)
-      const esperados = evaluarReglas(p.data, maestros.data).derivados
+      const validacion = evaluarReglas(p.data, maestros.data)
+      if (!validacion.apta) {
+        const bloqueos = validacion.bloqueos.map((h) => `${h.regla}: ${h.detalle}`).join(" | ")
+        return fail(`No se construye la OC de ${caso} porque tiene bloqueos. ${bloqueos}`)
+      }
+      const esperados = validacion.derivados
       const difs = diferencias(derivados, esperados)
       if (difs.length > 0) {
         return fail(`Los derivados no coinciden con los de oc_validar (${difs.join("; ")}). Pasa los derivados sin modificarlos.`)

@@ -7,14 +7,14 @@
   },
   "secuencia_demo": [
     { "paso": 1, "caso": "sol-001", "confirmado": false, "resultado": "creada", "numero_oc": "4500000001", "idempotente": false },
-    { "paso": 2, "caso": "sol-001", "confirmado": false, "resultado": "existente", "numero_oc": "4500000001", "idempotente": true },
-    { "paso": 3, "caso": "sol-002", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
-    { "paso": 4, "caso": "sol-003", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
-    { "paso": 5, "caso": "sol-004", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
-    { "paso": 6, "caso": "sol-004", "confirmado": true, "resultado": "creada", "numero_oc": "4500000002", "idempotente": false },
-    { "paso": 7, "caso": "sol-005", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
-    { "paso": 8, "caso": "sol-005", "confirmado": true, "resultado": "creada", "numero_oc": "4500000003", "idempotente": false },
-    { "paso": 9, "caso": "sol-006", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 2, "caso": "sol-002", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
+    { "paso": 3, "caso": "sol-003", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
+    { "paso": 4, "caso": "sol-004", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 5, "caso": "sol-005", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 6, "caso": "sol-006", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 7, "caso": "sol-001", "confirmado": false, "resultado": "existente", "numero_oc": "4500000001", "idempotente": true },
+    { "paso": 8, "caso": "sol-004", "confirmado": true, "resultado": "creada", "numero_oc": "4500000002", "idempotente": false },
+    { "paso": 9, "caso": "sol-005", "confirmado": true, "resultado": "creada", "numero_oc": "4500000003", "idempotente": false },
     { "paso": 10, "caso": "sol-006", "confirmado": true, "resultado": "creada", "numero_oc": "4500000004", "idempotente": false }
   ],
   "control_csv": {
