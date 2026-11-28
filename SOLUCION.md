@@ -71,7 +71,9 @@ _Pendiente._
 
 ## 8. Decisiones y trade-offs
 
-_Pendiente._
+- **`modulo/` sin copias divergentes.** Las herramientas de `modulo/tools/oc.ts` reexportan `src/tools/oc.ts`, así que no hay nada que pueda divergir. `agent.md` y `SKILL.md` necesitan un frontmatter que el prompt y el conocimiento de la app no llevan; un script (`bun run modulo`) los genera desde `agent/prompt.md` y `src/knowledge/ordenes-compra.md`, y una prueba falla si el archivo generado difiere de su fuente. *Descartado:* que la app leyera directamente los archivos de `modulo/`, porque sacaría el comportamiento de `agent/prompt.md` y el conocimiento de `src/knowledge/`, que es la separación que pide el PRD (6.5); y los enlaces simbólicos, que se rompen en Windows y en algunos clones de git.
+
+_Pendiente: las demás decisiones._
 
 ## 9. Supuestos
 

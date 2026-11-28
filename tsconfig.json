@@ -21,6 +21,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "demo.ts", "index.ts", "web"],
+  "include": ["src", "tests", "scripts", "modulo", "demo.ts", "index.ts", "web"],
   "exclude": ["node_modules", "out", "fixtures"]
 }

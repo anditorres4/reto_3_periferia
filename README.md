@@ -72,6 +72,18 @@ curl -s -X POST localhost:3000/api/chat -H 'content-type: application/json'   -d
 curl -s -X POST localhost:3000/api/chat -H 'content-type: application/json'   -d '{"sessionId":"s1","message":"confirmo"}'
 ```
 
+## Módulo reutilizable (`modulo/`)
+
+El agente empaquetado para otras plataformas, sin el servidor:
+
+| Archivo | Qué es | Fuente |
+|---|---|---|
+| `modulo/agent.md` | Frontmatter (`description`, `mode: primary`, `permission: { edit: deny, bash: deny }`) y el system prompt. | Generado desde `agent/prompt.md`. |
+| `modulo/skill/ordenes-compra/SKILL.md` | Frontmatter (`name`, `description`) y el conocimiento del proceso. | Generado desde `src/knowledge/ordenes-compra.md`. |
+| `modulo/tools/oc.ts` | Las cinco herramientas `oc_*`. | Reexporta `src/tools/oc.ts`: son los mismos objetos que usa la app. |
+
+Después de cambiar el prompt o el conocimiento, corre `bun run modulo`. `tests/modulo.test.ts` falla si `modulo/` no coincide con su fuente, y además procesa sol-001 de punta a punta importando solo `modulo/tools/oc.ts`.
+
 ## Estructura
 
 ```
@@ -86,6 +98,8 @@ src/llm/anthropic.ts       implementación con el SDK oficial de Anthropic
 src/agent/                 ciclo del agente, registro de herramientas, sesiones y log
 src/server.ts              API HTTP (Hono)
 web/                       front de chat
+modulo/                    agente empaquetado (bonus 9.4)
+scripts/generar-modulo.ts  genera modulo/agent.md y SKILL.md desde su fuente
 fixtures/                  datos entregados (solo lectura)
 out/                       generado en ejecución
 ```

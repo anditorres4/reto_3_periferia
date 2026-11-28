@@ -8,7 +8,8 @@
     "start": "bun src/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "demo": "bun run demo.ts"
+    "demo": "bun run demo.ts",
+    "modulo": "bun scripts/generar-modulo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
