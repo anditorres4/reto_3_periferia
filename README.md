@@ -26,6 +26,17 @@ bun run dev
 | `MAX_TOKENS_SESION` | Tope de tokens (entrada + salida) por sesión. | `400000` |
 | `LLM_TIMEOUT_MS` | Timeout de cada llamada al modelo. | `120000` |
 | `PORT` | Puerto HTTP. | `3000` |
+| `LIMITE_SOLICITUDES` | Solicitudes por IP a `/api/chat` y `/api/reiniciar` dentro de la ventana. | `30` |
+| `LIMITE_VENTANA_MS` | Ventana del límite por IP. | `600000` (10 min) |
+| `REINICIAR_TOKEN` | Si se define, `POST /api/reiniciar` exige el encabezado `x-reiniciar-token`. | — |
+
+## Con Docker
+
+```bash
+docker compose up --build        # lee ANTHROPIC_API_KEY y demás variables de .env
+```
+
+La imagen (`oven/bun:1-slim`) instala dependencias de producción, copia `agent/`, `src/`, `web/` y `fixtures/`, y crea `out/` al arrancar. `.env` nunca entra en la imagen (`.dockerignore`). En una máquina con Docker la construcción tarda unos 20 s y el contenedor responde `/api/health` en menos de 2 s.
 
 ## Verificación sin modelo
 
@@ -48,6 +59,9 @@ bunx tsc --noEmit
 | `POST` | `/api/chat` | `{ sessionId, message }` → `{ reply, toolCalls[], needsConfirmation, tokens: { turno, sesion, maxSesion } }` |
 | `GET` | `/api/sessions/:id` | Historial de la sesión: turnos con texto, llamadas a herramientas y tokens; casos pendientes de confirmación. |
 | `GET` | `/api/health` | `{ ok, provider, model }`, sin claves. |
+| `POST` | `/api/reiniciar` | Vacía `out/` y cierra las sesiones para empezar la demo desde cero (la siguiente OC vuelve a ser 4500000001). |
+
+`/api/chat` y `/api/reiniciar` tienen límite de solicitudes por IP; al superarlo responden 429 con `Retry-After`.
 
 Cada `toolCalls[]` trae `{ id, nombre, argumentos (resumidos), ok, resumen, duracionMs }`. `needsConfirmation` es `true` cuando el turno termina con una OC armada pendiente de confirmación. Las sesiones viven en memoria. Cada mensaje, llamada al modelo (con tokens) y llamada a herramienta queda en `out/log.jsonl`.
 
@@ -76,6 +90,31 @@ fixtures/                  datos entregados (solo lectura)
 out/                       generado en ejecución
 ```
 
+## Despliegue en Railway
+
+El repositorio incluye `railway.json`: construye con el `Dockerfile`, revisa salud en `/api/health` y corre una sola réplica (las sesiones viven en memoria). Railway asigna `PORT`.
+
+Requisitos: CLI de Railway (`npm i -g @railway/cli`) y una cuenta con plan activo (el periodo de prueba no permite crear proyectos).
+
+```bash
+railway login
+railway init --name reto-03-ordenes-compra
+railway add --service agente
+grep '^ANTHROPIC_API_KEY=' .env | cut -d= -f2- | railway variable set ANTHROPIC_API_KEY --stdin --service agente --skip-deploys
+railway variable set REINICIAR_TOKEN=<un valor secreto> --service agente --skip-deploys
+railway up --service agente --detach
+railway domain --service agente          # genera la URL pública
+```
+
+La clave se lee de `.env` y entra por stdin, así no queda en el historial de la terminal.
+
+Verificación:
+
+```bash
+curl https://<dominio>/api/health        # { ok: true, provider: "anthropic", model: ... }
+curl -X POST https://<dominio>/api/reiniciar -H "x-reiniciar-token: <el valor secreto>"
+```
+
 ## Link de prueba
 
-_Pendiente de despliegue._
+_Pendiente: se publica aquí cuando el despliegue esté activo._

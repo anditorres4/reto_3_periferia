@@ -86,3 +86,46 @@ describe("API", () => {
     process.env.ANTHROPIC_API_KEY = c
   })
 })
+
+describe("límite por IP y reinicio", () => {
+  const conLimite = (limite: number, token: string | null = null) =>
+    crearApp({
+      directory: dir,
+      config: { ...leerConfiguracion(), limiteSolicitudes: limite, tokenReinicio: token },
+      adapter: new AdapterQueFiltra(),
+    })
+
+  test("POST /api/chat responde 429 con Retry-After al superar el límite de la IP", async () => {
+    const a = conLimite(2)
+    const enviar = (ip: string) =>
+      a.request("/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: JSON.stringify({ sessionId: `lim-${ip}`, message: "hola" }),
+      })
+    expect((await enviar("9.9.9.9")).status).toBe(200)
+    expect((await enviar("9.9.9.9")).status).toBe(200)
+    const bloqueada = await enviar("9.9.9.9")
+    expect(bloqueada.status).toBe(429)
+    expect(bloqueada.headers.get("retry-after")).toBeTruthy()
+    expect(((await bloqueada.json()) as { error: string }).error).toContain("Demasiadas solicitudes")
+    expect((await enviar("8.8.8.8")).status).toBe(200)
+  })
+
+  test("POST /api/reiniciar vacía out/ y cierra las sesiones", async () => {
+    const a = conLimite(30)
+    await chat(a, { sessionId: "r1", message: "hola" })
+    expect(await Bun.file(join(dir, "out/log.jsonl")).exists()).toBe(true)
+    const r = await a.request("/api/reiniciar", { method: "POST" })
+    expect(r.status).toBe(200)
+    expect(await Bun.file(join(dir, "out/log.jsonl")).exists()).toBe(false)
+    expect((await a.request("/api/sessions/r1")).status).toBe(404)
+  })
+
+  test("con REINICIAR_TOKEN configurado exige el encabezado", async () => {
+    const a = conLimite(30, "secreto-demo")
+    expect((await a.request("/api/reiniciar", { method: "POST" })).status).toBe(401)
+    const ok = await a.request("/api/reiniciar", { method: "POST", headers: { "x-reiniciar-token": "secreto-demo" } })
+    expect(ok.status).toBe(200)
+  })
+})

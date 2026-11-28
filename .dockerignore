@@ -1,0 +1,13 @@
+node_modules
+out
+.env
+.env.*
+.git
+tests
+demo.ts
+*.md
+!agent/prompt.md
+!src/knowledge/*.md
+Dockerfile
+docker-compose.yml
+.dockerignore

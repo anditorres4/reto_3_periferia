@@ -1,0 +1,16 @@
+services:
+  agente:
+    build: .
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      MODEL: ${MODEL:-}
+      MAX_ITERACIONES: ${MAX_ITERACIONES:-}
+      MAX_TOKENS_SESION: ${MAX_TOKENS_SESION:-}
+      LLM_TIMEOUT_MS: ${LLM_TIMEOUT_MS:-}
+      LIMITE_SOLICITUDES: ${LIMITE_SOLICITUDES:-}
+      LIMITE_VENTANA_MS: ${LIMITE_VENTANA_MS:-}
+      REINICIAR_TOKEN: ${REINICIAR_TOKEN:-}
+      PORT: "3000"
+    restart: unless-stopped

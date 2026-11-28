@@ -14,6 +14,9 @@ export type Configuracion = {
   maxIteraciones: number
   maxTokensSesion: number
   timeoutLlmMs: number
+  limiteSolicitudes: number
+  ventanaLimiteMs: number
+  tokenReinicio: string | null
 }
 
 export const leerConfiguracion = (): Configuracion => ({
@@ -22,4 +25,7 @@ export const leerConfiguracion = (): Configuracion => ({
   maxIteraciones: entero("MAX_ITERACIONES", 25),
   maxTokensSesion: entero("MAX_TOKENS_SESION", 400_000),
   timeoutLlmMs: entero("LLM_TIMEOUT_MS", 120_000),
+  limiteSolicitudes: entero("LIMITE_SOLICITUDES", 30),
+  ventanaLimiteMs: entero("LIMITE_VENTANA_MS", 600_000),
+  tokenReinicio: process.env.REINICIAR_TOKEN?.trim() || null,
 })

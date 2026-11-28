@@ -39,6 +39,7 @@ Controles:
 - **Trazabilidad (CA4).** Cada turno guarda en la sesión las llamadas a herramientas (nombre, argumentos resumidos, ok, resumen del resultado, duración). `out/log.jsonl` registra cada mensaje, cada llamada al modelo con sus tokens y motivo de fin, y cada llamada a herramienta con sus argumentos completos.
 - **Errores (CA5).** Un error del proveedor (timeout, autenticación, límite de tasa, conexión) se traduce a un mensaje en español y el turno termina sin perder la sesión. Una herramienta que falla devuelve `{ ok: false, error }` al modelo, que lo explica. Sin `ANTHROPIC_API_KEY` el servidor arranca y el chat responde que falta la clave.
 - **La clave nunca sale.** Solo la lee `src/server.ts` desde el entorno para construir el adaptador. Las respuestas de la API y cada línea de `out/log.jsonl` pasan por un filtro que reemplaza la clave (y cualquier `sk-ant-…`) por `***`. `/api/health` solo devuelve proveedor y modelo.
+- **Límite por IP.** Además de los topes de iteraciones y tokens, `/api/chat` y `/api/reiniciar` aceptan como máximo `LIMITE_SOLICITUDES` solicitudes por IP en `LIMITE_VENTANA_MS` (30 cada 10 minutos por defecto) y responden 429 con `Retry-After` al superarlo, para que nadie gaste la clave sin límite desde el link público.
 - **Sesiones.** En memoria, con los mensajes de una misma sesión atendidos en orden, para que dos solicitudes simultáneas no mezclen su historial.
 
 ## 4. Elección del modelo

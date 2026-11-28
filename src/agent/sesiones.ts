@@ -32,6 +32,11 @@ export class Sesiones {
   private readonly sesiones = new Map<string, Sesion>()
   private readonly colas = new Map<string, Promise<unknown>>()
 
+  limpiar(): void {
+    this.sesiones.clear()
+    this.colas.clear()
+  }
+
   obtener(id: string): Sesion | undefined {
     return this.sesiones.get(id)
   }

@@ -1,6 +1,8 @@
+import { mkdir, readdir, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { Hono } from "hono"
 import { serveStatic } from "hono/bun"
+import { createMiddleware } from "hono/factory"
 import { z } from "zod"
 import { cargarSistema } from "./agent/contexto"
 import { ocultarSecretos } from "./agent/log"
@@ -8,6 +10,7 @@ import { ejecutarTurno } from "./agent/loop"
 import { Sesiones, vistaSesion } from "./agent/sesiones"
 import { leerConfiguracion, type Configuracion } from "./config"
 import type { LlmAdapter } from "./llm/adapter"
+import { ipDe, LimitadorPorIp } from "./limite"
 import { AnthropicAdapter } from "./llm/anthropic"
 import { mensajeDe } from "./resultado"
 
@@ -25,9 +28,30 @@ export type DependenciasApp = {
   sesiones?: Sesiones
 }
 
+export const prepararOut = async (directory: string): Promise<void> => {
+  await mkdir(join(directory, "out"), { recursive: true })
+}
+
+// En el contenedor la app no es dueña de /app, así que se vacía out/ en lugar de borrar la carpeta.
+export const vaciarOut = async (directory: string): Promise<void> => {
+  await prepararOut(directory)
+  const out = join(directory, "out")
+  await Promise.all((await readdir(out)).map((n) => rm(join(out, n), { recursive: true, force: true })))
+}
+
 export const crearApp = (deps: DependenciasApp): Hono => {
   const sesiones = deps.sesiones ?? new Sesiones()
+  const limitador = new LimitadorPorIp(deps.config.limiteSolicitudes, deps.config.ventanaLimiteMs)
   const app = new Hono()
+
+  const limitar = createMiddleware(async (c, next) => {
+    const d = limitador.registrar(ipDe((n) => c.req.header(n)))
+    if (d.permitido) return next()
+    c.header("Retry-After", String(d.reintentarEnS))
+    return c.json({ error: `Demasiadas solicitudes desde esta IP. Intenta de nuevo en ${d.reintentarEnS} s.` }, 429)
+  })
+  app.use("/api/chat", limitar)
+  app.use("/api/reiniciar", limitar)
 
   app.onError((e, c) => c.json({ error: ocultarSecretos(`Error interno del servidor: ${mensajeDe(e)}`) }, 500))
 
@@ -53,6 +77,15 @@ export const crearApp = (deps: DependenciasApp): Hono => {
     return c.json(respuesta)
   })
 
+  app.post("/api/reiniciar", async (c) => {
+    if (deps.config.tokenReinicio !== null && c.req.header("x-reiniciar-token") !== deps.config.tokenReinicio) {
+      return c.json({ error: "Falta el encabezado x-reiniciar-token o no es válido." }, 401)
+    }
+    await vaciarOut(deps.directory)
+    sesiones.limpiar()
+    return c.json({ ok: true, mensaje: "out/ quedó vacío y se cerraron las sesiones: la próxima OC será la 4500000001." })
+  })
+
   app.get("/api/sessions/:id", (c) => {
     const s = sesiones.obtener(c.req.param("id"))
     return s ? c.json(vistaSesion(s)) : c.json({ error: "No existe esa sesión." }, 404)
@@ -70,6 +103,7 @@ export const crearAdapterDesdeEntorno = (config: Configuracion): LlmAdapter | nu
 if (import.meta.main) {
   const config = leerConfiguracion()
   const adapter = crearAdapterDesdeEntorno(config)
+  await prepararOut(DIRECTORIO_PROYECTO)
   const app = crearApp({ directory: DIRECTORIO_PROYECTO, config, adapter })
   Bun.serve({ port: config.puerto, fetch: app.fetch, idleTimeout: 255 })
   console.log(`Agente OC en http://localhost:${config.puerto} · modelo ${config.modelo}${adapter ? "" : " · sin ANTHROPIC_API_KEY"}`)
