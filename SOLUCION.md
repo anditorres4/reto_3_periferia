@@ -14,6 +14,7 @@ _Pendiente: diagrama y ubicación de prompt, conocimiento y ejecución._
 |---|---|---|
 | `zod` | Obligatoria por el PRD: argumentos de herramientas, fixtures, maestros y `OrdenCompra`. Trae mensajes en español (`z.locales.es`) y JSON Schema nativo para declarar herramientas al modelo. | — |
 | `hono` | API HTTP y archivos estáticos del front en un solo proceso, sin dependencias transitivas y con adaptador nativo para Bun. | `Bun.serve` a mano: obliga a escribir enrutamiento y archivos estáticos. Express: más pesado y pensado para Node. |
+| `pdf-lib` | Evidencia de aprobación en PDF (HU-4, P1). Puro JavaScript, sin binarios nativos ni navegador, y permite fijar las fechas del documento para que el PDF sea determinista. | `puppeteer` o Chrome headless: un navegador entero para un PDF de texto. `pdfkit`: depende de streams de Node y fuentes en disco. |
 | `typescript` (dev) | `tsc --noEmit` para la verificación de tipos estricta. | — |
 | `@types/bun` (dev) | Tipos de `Bun.*` y `bun:test`. | — |
 

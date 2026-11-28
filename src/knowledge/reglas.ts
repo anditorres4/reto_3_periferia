@@ -22,3 +22,15 @@ export const ACCIONES = {
   RC9: "La aprobación es anterior a la solicitud: confirma que corresponde a esta compra.",
   RC10: "Pide al solicitante corregir cantidad, valor unitario o valor total en la solicitud.",
 } as const
+
+export const SOCIEDAD = "1000"
+export const ORGANIZACION_COMPRAS = "1000"
+export const LARGO_DESCRIPCION_SAP = 40
+
+export const UNIDADES_POR_ITEM: ReadonlyArray<{ patron: RegExp; unidad: "H" | "MES" }> = [
+  { patron: /^horas?\b/i, unidad: "H" },
+  { patron: /^(mes|meses|mensualidad)\b/i, unidad: "MES" },
+]
+export const UNIDAD_POR_DEFECTO = "UN"
+
+export const CONFIRMADO_POR = "analista"

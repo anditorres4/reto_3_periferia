@@ -264,9 +264,13 @@ export const rc10 = (e: Entrada): Hallazgo | null => {
 
 export const REGLAS = [rc1, rc2, rc3, rc4, rc5, rc6, rc7, rc8, rc9, rc10] as const
 
-export const evaluarReglas = (paquete: Paquete, maestros: Maestros): Validacion => {
+export const evaluarHallazgos = (paquete: Paquete, maestros: Maestros): Hallazgo[] => {
   const e = prepararEntrada(paquete, maestros)
-  const hallazgos = REGLAS.map((r) => r(e)).filter((h): h is Hallazgo => h !== null)
+  return REGLAS.map((r) => r(e)).filter((h): h is Hallazgo => h !== null)
+}
+
+export const evaluarReglas = (paquete: Paquete, maestros: Maestros): Validacion => {
+  const hallazgos = evaluarHallazgos(paquete, maestros)
   const bloqueos = hallazgos.filter((h) => h.tipo === "bloqueo")
   const derivado = (regla: CodigoRegla, campo: "indicador_iva" | "condiciones_pago") => {
     const v = hallazgos.find((h) => h.regla === regla)?.valores[campo]

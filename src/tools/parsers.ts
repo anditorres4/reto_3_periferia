@@ -108,3 +108,5 @@ export const parsearFactura = (texto: string): Resultado<FacturaNormalizada> => 
 
 export const contieneAprobado = (cuerpo: string): boolean =>
   quitarDiacriticos(cuerpo).toLowerCase().includes("aprobado")
+
+export const extraerPrimerItem = (texto: string): string | null => capturar(texto, /^\s*1\.\s*([^|\n]+)/m)
