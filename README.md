@@ -90,7 +90,28 @@ fixtures/                  datos entregados (solo lectura)
 out/                       generado en ejecución
 ```
 
-## Despliegue en Railway
+## Link de prueba
+
+**https://reto-03-ordenes-compra.vercel.app**
+
+Sin clave de acceso. `POST /api/reiniciar` está protegido con `REINICIAR_TOKEN` (el valor se entrega aparte, no está en el repositorio).
+
+## Despliegue en Vercel (activo)
+
+Vercel detecta Hono y usa `index.ts` (raíz) como punto de entrada: exporta la app en lugar de llamar a `Bun.serve`, que en local y en Docker hace `src/server.ts`. `vercel.json` fija el runtime Bun 1.4, copia `web/` a `public/` en el build (Vercel sirve los estáticos desde su CDN e ignora `serveStatic`), incluye `fixtures/`, `agent/` y `src/knowledge/` en la función y sube el tiempo máximo a 300 s. Como el código desplegado es de solo lectura, al arrancar se copian esas carpetas a `/tmp/reto-03` y `out/` vive ahí.
+
+```bash
+vercel link --yes --project reto-03-ordenes-compra --scope <tu-equipo>
+grep '^ANTHROPIC_API_KEY=' .env | cut -d= -f2- | tr -d '
+' | vercel env add ANTHROPIC_API_KEY production --force
+printf '%s' '<un valor secreto>' | vercel env add REINICIAR_TOKEN production --force
+vercel deploy --prod --yes
+curl https://reto-03-ordenes-compra.vercel.app/api/health
+```
+
+Limitación: en Vercel cada instancia de la función tiene su propia memoria y su propio `/tmp`. Mientras la instancia sigue activa (el caso normal en una demo), la sesión, el historial y la numeración de OC se conservan entre mensajes. Si Vercel arranca una instancia nueva (tras un rato sin uso o con tráfico concurrente), esa instancia empieza con sesiones vacías y `out/` limpio. Para uso real, las sesiones y el SAP simulado irían a un almacenamiento compartido (por ejemplo, Redis o una base de datos); Docker o Railway, con un solo proceso, no tienen esta limitación.
+
+## Despliegue alternativo en Railway
 
 El repositorio incluye `railway.json`: construye con el `Dockerfile`, revisa salud en `/api/health` y corre una sola réplica (las sesiones viven en memoria). Railway asigna `PORT`.
 
@@ -114,7 +135,3 @@ Verificación:
 curl https://<dominio>/api/health        # { ok: true, provider: "anthropic", model: ... }
 curl -X POST https://<dominio>/api/reiniciar -H "x-reiniciar-token: <el valor secreto>"
 ```
-
-## Link de prueba
-
-_Pendiente: se publica aquí cuando el despliegue esté activo._

@@ -6,6 +6,7 @@
     "moduleResolution": "bundler",
     "moduleDetection": "force",
     "types": ["bun"],
+    "typeRoots": ["./node_modules/@types"],
     "strict": true,
     "noImplicitAny": true,
     "noUncheckedIndexedAccess": true,
@@ -20,6 +21,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "demo.ts", "web"],
+  "include": ["src", "tests", "demo.ts", "index.ts", "web"],
   "exclude": ["node_modules", "out", "fixtures"]
 }

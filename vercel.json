@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "bunVersion": "1.4.x",
+  "buildCommand": "rm -rf public && mkdir -p public && cp -r web/. public/",
+  "functions": {
+    "index.ts": {
+      "maxDuration": 300,
+      "includeFiles": "{fixtures,agent,web,src/knowledge}/**"
+    }
+  }
+}

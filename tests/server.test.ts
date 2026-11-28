@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { leerConfiguracion } from "../src/config"
 import type { LlmAdapter, RespuestaLlm } from "../src/llm/adapter"
 import { exito, type Resultado } from "../src/resultado"
-import { crearAdapterDesdeEntorno, crearApp } from "../src/server"
+import { crearAdapterDesdeEntorno, crearApp } from "../src/aplicacion"
 
 const RAIZ = join(import.meta.dir, "..")
 const CLAVE = "clave-falsa-de-prueba-que-no-debe-salir"
