@@ -37,6 +37,10 @@ bunx tsc --noEmit
 
 `demo.ts` limpia `out/` al inicio y no necesita clave.
 
+## Front
+
+`web/` es HTML, CSS y JavaScript sin paso de build; el mismo backend lo sirve en `/`. Tiene accesos rápidos a los 6 casos y muestra cada llamada a herramienta como una fila plegable (verde si salió bien, roja si falló). La validación aparece con bloqueos en rojo, confirmaciones en amarillo y derivados en gris, la OC como formulario SAP y el número de OC creada con la ruta de la evidencia. Cuando el agente pide confirmación, el mensaje queda resaltado y aparecen los botones "Confirmo" y "No crear", que envían ese texto como un mensaje más. La conversación se guarda en el navegador y se recupera al recargar.
+
 ## API
 
 | Método | Ruta | Cuerpo / respuesta |

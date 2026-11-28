@@ -4,6 +4,7 @@ export type LlamadaVisible = {
   id: string
   nombre: string
   argumentos: unknown
+  datos: unknown
   ok: boolean
   resumen: string
   duracionMs: number

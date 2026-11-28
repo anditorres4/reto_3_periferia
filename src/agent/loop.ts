@@ -29,6 +29,9 @@ const SIN_CLAVE =
 
 const total = (t: Tokens): number => t.entrada + t.salida
 
+// El front pinta validación, payload, evidencia y OC creada; el paquete no se envía porque trae el texto completo.
+const CON_DATOS_VISIBLES = new Set(["oc_validar", "oc_construir_payload", "oc_generar_evidencia", "oc_crear"])
+
 const leerResultado = (texto: string): ResultadoJson => {
   try {
     const v = JSON.parse(texto) as ResultadoJson
@@ -177,6 +180,7 @@ export const ejecutarTurno = async (sesion: Sesion, mensaje: string, deps: Depen
           id: l.id,
           nombre: l.nombre,
           argumentos: resumirArgumentos(l.argumentos),
+          datos: resultado.ok && CON_DATOS_VISIBLES.has(l.nombre) ? resultado.data : null,
           ok: resultado.ok,
           resumen: resumirResultado(l.nombre, resultado),
           duracionMs: Math.round(performance.now() - inicio),

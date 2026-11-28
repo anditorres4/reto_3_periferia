@@ -3,21 +3,55 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Órdenes de Compra SAP · Agente</title>
-    <style>
-      body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
-      .estado { padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: #eef2f7; font-size: 0.9rem; }
-    </style>
+    <link rel="icon" href="data:," />
+    <title>Órdenes de compra SAP · Asistente</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <h1>Órdenes de Compra SAP</h1>
-    <p class="estado" id="estado">Conectando con el backend…</p>
-    <script type="module">
-      const estado = document.getElementById("estado")
-      fetch("/api/health")
-        .then((r) => r.json())
-        .then((h) => { estado.textContent = `Backend activo · proveedor: ${h.provider} · modelo: ${h.model}` })
-        .catch(() => { estado.textContent = "No se pudo contactar el backend." })
-    </script>
+    <div class="app">
+      <aside class="panel" aria-label="Casos y estado">
+        <div class="marca">
+          <h1>Órdenes de compra</h1>
+          <p class="marca-sub">Asistente para crear OC en SAP a partir del paquete de cada solicitud.</p>
+        </div>
+
+        <nav class="casos" aria-label="Procesar un caso">
+          <h2>Procesar una solicitud</h2>
+          <ul id="casos"></ul>
+        </nav>
+
+        <div class="estado">
+          <p id="estado-modelo" class="estado-modelo">Conectando con el backend…</p>
+          <button type="button" id="nueva" class="boton-texto">Empezar conversación nueva</button>
+        </div>
+      </aside>
+
+      <main class="chat">
+        <section id="historial" class="historial" aria-live="polite" aria-label="Conversación">
+          <div id="vacio" class="vacio">
+            <p class="vacio-titulo">Elige una solicitud o escribe qué necesitas.</p>
+            <p>El asistente lee el paquete, valida contra los maestros, te muestra la OC como quedaría en SAP y la crea cuando todo cuadra. Si algo requiere tu decisión, te lo pregunta antes.</p>
+          </div>
+        </section>
+
+        <div id="pensando" class="pensando" hidden>
+          <span class="pensando-punto" aria-hidden="true"></span>
+          <span>Procesando: el asistente está consultando las herramientas</span>
+        </div>
+
+        <form id="formulario" class="entrada" autocomplete="off">
+          <label for="mensaje" class="visualmente-oculto">Mensaje para el asistente</label>
+          <textarea id="mensaje" rows="1" placeholder="Escribe un mensaje, por ejemplo: Procesa la solicitud sol-004" required></textarea>
+          <button type="submit" id="enviar" class="boton-primario">Enviar</button>
+        </form>
+      </main>
+    </div>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>
