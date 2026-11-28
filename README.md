@@ -10,23 +10,22 @@ Agente conversacional que lee el paquete de una solicitud de compra, lo valida c
 
 ```bash
 bun install
-cp .env.example .env    # completa LLM_PROVIDER, LLM_MODEL y LLM_API_KEY
+cp .env.example .env    # completa ANTHROPIC_API_KEY
 bun run dev
 ```
 
-`bun run dev` levanta el backend y sirve el front (`web/`) en el mismo proceso: http://localhost:3000.
+`bun run dev` levanta el backend y sirve el front (`web/`) en el mismo proceso: http://localhost:3000. Bun carga `.env` automáticamente. Sin `ANTHROPIC_API_KEY` el servidor arranca igual y el chat responde que falta la clave.
 
 ## Variables de entorno
 
 | Variable | Uso | Por defecto |
 |---|---|---|
-| `LLM_PROVIDER` | Proveedor del modelo. | — |
-| `LLM_MODEL` | Modelo. | — |
-| `LLM_API_KEY` | Clave del proveedor. Solo la lee el backend; nunca se expone. | — |
+| `ANTHROPIC_API_KEY` | Clave del proveedor. Solo la lee el backend; nunca aparece en respuestas, logs ni en el front. | — |
+| `MODEL` | Modelo de Anthropic. | `claude-opus-5-5` |
+| `MAX_ITERACIONES` | Tope de iteraciones herramienta → modelo por turno (CA1). | `25` |
+| `MAX_TOKENS_SESION` | Tope de tokens (entrada + salida) por sesión. | `400000` |
+| `LLM_TIMEOUT_MS` | Timeout de cada llamada al modelo. | `120000` |
 | `PORT` | Puerto HTTP. | `3000` |
-| `MAX_ITERACIONES_TURNO` | Tope de iteraciones herramienta → modelo por turno. | `25` |
-| `MAX_TOKENS_SESION` | Tope de tokens por sesión. | `200000` |
-| `LLM_TIMEOUT_MS` | Timeout de cada llamada al modelo. | `60000` |
 
 ## Verificación sin modelo
 
@@ -40,9 +39,20 @@ bunx tsc --noEmit
 
 ## API
 
-| Método | Ruta | Respuesta |
+| Método | Ruta | Cuerpo / respuesta |
 |---|---|---|
-| `GET` | `/api/health` | `{ ok, provider, model }` |
+| `POST` | `/api/chat` | `{ sessionId, message }` → `{ reply, toolCalls[], needsConfirmation, tokens: { turno, sesion, maxSesion } }` |
+| `GET` | `/api/sessions/:id` | Historial de la sesión: turnos con texto, llamadas a herramientas y tokens; casos pendientes de confirmación. |
+| `GET` | `/api/health` | `{ ok, provider, model }`, sin claves. |
+
+Cada `toolCalls[]` trae `{ id, nombre, argumentos (resumidos), ok, resumen, duracionMs }`. `needsConfirmation` es `true` cuando el turno termina con una OC armada pendiente de confirmación. Las sesiones viven en memoria. Cada mensaje, llamada al modelo (con tokens) y llamada a herramienta queda en `out/log.jsonl`.
+
+Ejemplo:
+
+```bash
+curl -s -X POST localhost:3000/api/chat -H 'content-type: application/json'   -d '{"sessionId":"s1","message":"Procesa la solicitud sol-004 y no la crees hasta que yo lo confirme."}'
+curl -s -X POST localhost:3000/api/chat -H 'content-type: application/json'   -d '{"sessionId":"s1","message":"confirmo"}'
+```
 
 ## Estructura
 
@@ -54,6 +64,8 @@ src/schemas.ts             esquemas zod de maestros, paquete y OrdenCompra
 src/datos/carga.ts         carga y validación de fixtures sin lanzar
 src/sap/                   interfaz SapAdapter y mock sobre out/sap/
 src/llm/adapter.ts         interfaz propia del proveedor LLM
+src/llm/anthropic.ts       implementación con el SDK oficial de Anthropic
+src/agent/                 ciclo del agente, registro de herramientas, sesiones y log
 src/server.ts              API HTTP (Hono)
 web/                       front de chat
 fixtures/                  datos entregados (solo lectura)

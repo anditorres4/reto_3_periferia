@@ -15,16 +15,38 @@ _Pendiente: diagrama y ubicación de prompt, conocimiento y ejecución._
 | `zod` | Obligatoria por el PRD: argumentos de herramientas, fixtures, maestros y `OrdenCompra`. Trae mensajes en español (`z.locales.es`) y JSON Schema nativo para declarar herramientas al modelo. | — |
 | `hono` | API HTTP y archivos estáticos del front en un solo proceso, sin dependencias transitivas y con adaptador nativo para Bun. | `Bun.serve` a mano: obliga a escribir enrutamiento y archivos estáticos. Express: más pesado y pensado para Node. |
 | `pdf-lib` | Evidencia de aprobación en PDF (HU-4, P1). Puro JavaScript, sin binarios nativos ni navegador, y permite fijar las fechas del documento para que el PDF sea determinista. | `puppeteer` o Chrome headless: un navegador entero para un PDF de texto. `pdfkit`: depende de streams de Node y fuentes en disco. |
+| `@anthropic-ai/sdk` | Cliente oficial de Anthropic para el adaptador LLM: tipos de mensajes y herramientas, errores tipados (timeout, autenticación, límite de tasa) y reintentos. Solo lo importa `src/llm/anthropic.ts`. | `fetch` directo a la API: obliga a reimplementar tipos, errores y reintentos. Frameworks de agentes (LangChain, Agent SDK): imponen su propio ciclo, y el PRD exige uno propio con adaptador intercambiable. |
 | `typescript` (dev) | `tsc --noEmit` para la verificación de tipos estricta. | — |
 | `@types/bun` (dev) | Tipos de `Bun.*` y `bun:test`. | — |
 
 ## 3. Ciclo del agente
 
-_Pendiente._
+El ciclo vive en `src/agent/loop.ts` y solo conoce la interfaz propia `LlmAdapter.enviar(mensajes, herramientas, opciones)` (`src/llm/adapter.ts`). El proveedor concreto está en `src/llm/anthropic.ts`: cambiar de proveedor es escribir otra implementación de esa interfaz, sin tocar el ciclo.
+
+Un turno de `POST /api/chat`:
+
+1. El mensaje de la analista se agrega al historial de la sesión (en memoria) y a `out/log.jsonl`.
+2. El backend arma el contexto del sistema leyendo `agent/prompt.md` (comportamiento) y `src/knowledge/ordenes-compra.md` (conocimiento) en cada turno, así un cambio en esos archivos aplica sin reiniciar el servidor. Las definiciones de herramientas salen del registro `src/agent/herramientas.ts`: cada export de `src/tools/oc.ts` se publica como `oc_<export>` y sus args zod se convierten a JSON Schema con `z.toJSONSchema`.
+3. Se llama al modelo. Si pide herramientas, cada llamada se valida con zod antes de ejecutarse. Si los argumentos no cumplen, o la herramienta no existe, el error vuelve al modelo como resultado de herramienta para que corrija, y el ciclo sigue. Las herramientas se ejecutan en orden y cada resultado se agrega al historial.
+4. El ciclo repite hasta que el modelo responde sin pedir herramientas.
+
+Controles:
+
+- **Tope de iteraciones (CA1).** `MAX_ITERACIONES` (25 por defecto) llamadas al modelo por turno. Al alcanzarlo, el backend no hace otra llamada al modelo: responde con un resumen armado de lo que se ejecutó (cada herramienta con su resultado) y lo que falta, y la analista puede escribir "continúa".
+- **Tope de tokens por sesión.** Antes de cada llamada se compara el acumulado de la sesión (entrada + salida) con `MAX_TOKENS_SESION`. Al superarlo, el turno termina con un mensaje claro y no se llama más al modelo.
+- **El modelo no afirma valores (CA2).** El prompt lo prohíbe. Además, los valores no dependen del modelo: los calculan las herramientas, y `oc_crear` vuelve a construir el payload y rechaza cualquier diferencia.
+- **Confirmación humana (CA3).** El prompt exige terminar el turno con una pregunta explícita. El backend lo hace cumplir: un caso queda *pendiente* cuando `oc_construir_payload` arma su OC, y deja de estarlo cuando `oc_crear` la crea. `needsConfirmation` es `true` si el turno terminó normalmente con algún caso pendiente. `oc_crear` con `confirmado: true` solo se acepta para un caso que ya estaba pendiente al empezar el turno, es decir, después de que la analista respondió a la pregunta. Si el modelo intenta confirmar en el mismo turno en que descubrió las confirmaciones, recibe un error y debe preguntar.
+- **Trazabilidad (CA4).** Cada turno guarda en la sesión las llamadas a herramientas (nombre, argumentos resumidos, ok, resumen del resultado, duración). `out/log.jsonl` registra cada mensaje, cada llamada al modelo con sus tokens y motivo de fin, y cada llamada a herramienta con sus argumentos completos.
+- **Errores (CA5).** Un error del proveedor (timeout, autenticación, límite de tasa, conexión) se traduce a un mensaje en español y el turno termina sin perder la sesión. Una herramienta que falla devuelve `{ ok: false, error }` al modelo, que lo explica. Sin `ANTHROPIC_API_KEY` el servidor arranca y el chat responde que falta la clave.
+- **La clave nunca sale.** Solo la lee `src/server.ts` desde el entorno para construir el adaptador. Las respuestas de la API y cada línea de `out/log.jsonl` pasan por un filtro que reemplaza la clave (y cualquier `sk-ant-…`) por `***`. `/api/health` solo devuelve proveedor y modelo.
+- **Sesiones.** En memoria, con los mensajes de una misma sesión atendidos en orden, para que dos solicitudes simultáneas no mezclen su historial.
 
 ## 4. Elección del modelo
 
-_Pendiente._
+- **Proveedor:** Anthropic, con el SDK oficial (`@anthropic-ai/sdk`) sobre la Messages API y un ciclo propio, como exige el PRD (6.1 y 6.3).
+- **Modelo:** `claude-opus-5-5` por defecto, configurable con `MODEL`. El caso exige seguir un flujo de cinco herramientas, pasar objetos grandes (el paquete y el payload) sin alterarlos y respetar reglas de confirmación; ahí importa más la precisión en el uso de herramientas que el costo por token. Para bajar costo se puede usar `MODEL=claude-sonnet-5-5` sin cambiar código.
+- **Configuración:** esfuerzo `medium` (el valor por defecto de Opus 5.5, fijado de forma explícita); el razonamiento adaptativo viene siempre activo en este modelo. El contenido del asistente, incluidos sus bloques de razonamiento, se reenvía tal cual en cada llamada, como pide la API. El prompt del sistema y la lista de herramientas llevan `cache_control`, para que las llamadas siguientes del mismo turno lean el prefijo desde caché. Está activado el *fallback* del lado del servidor (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): si el modelo declina una solicitud por sus clasificadores de seguridad, la API la reintenta en otro modelo en la misma llamada. Se envía solo a los modelos que lo admiten.
+- **Costo estimado por caso:** _pendiente de medición._ Se mide con los tokens que devuelve `/api/chat` (`tokens.turno`) y que registra `out/log.jsonl` al correr sol-004 de punta a punta, a USD 4 por millón de tokens de entrada y 20 por millón de salida, descontando las lecturas de caché.
 
 ## 5. Matriz de controles
 

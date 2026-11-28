@@ -6,11 +6,12 @@ export type LlamadaHerramienta = {
   argumentos: unknown
 }
 
+// `nativo` guarda el contenido del asistente en el formato del proveedor para reenviarlo sin cambios;
+// el ciclo del agente lo transporta pero nunca lo interpreta.
 export type Mensaje =
-  | { rol: "system"; contenido: string }
   | { rol: "user"; contenido: string }
-  | { rol: "assistant"; contenido: string | null; llamadas: LlamadaHerramienta[] }
-  | { rol: "tool"; llamadaId: string; nombre: string; contenido: string }
+  | { rol: "assistant"; contenido: string | null; llamadas: LlamadaHerramienta[]; nativo?: unknown }
+  | { rol: "tool"; llamadaId: string; nombre: string; contenido: string; esError: boolean }
 
 export type DefinicionHerramienta = {
   nombre: string
@@ -24,10 +25,12 @@ export type RespuestaLlm = {
   texto: string | null
   llamadas: LlamadaHerramienta[]
   tokens: Tokens
-  motivoFin: "fin" | "herramientas" | "limite_tokens" | "otro"
+  motivoFin: "fin" | "herramientas" | "limite_tokens" | "rechazo" | "otro"
+  nativo?: unknown
 }
 
 export type OpcionesEnvio = {
+  sistema: string
   maxTokens?: number
   signal?: AbortSignal
 }
@@ -38,6 +41,6 @@ export interface LlmAdapter {
   enviar(
     mensajes: Mensaje[],
     herramientas: DefinicionHerramienta[],
-    opciones?: OpcionesEnvio,
+    opciones: OpcionesEnvio,
   ): Promise<Resultado<RespuestaLlm>>
 }
