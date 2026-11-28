@@ -24,9 +24,10 @@ flowchart LR
   T --> Q["Reglas y parámetros<br/>src/knowledge/reglas.ts"]
   T --> F[("fixtures/<br/>solo lectura")]
   T --> S["SapAdapter<br/>src/sap/mock.ts"]
-  S --> O1[("out/sap/ordenes.jsonl")]
+  S --> O1[("out/sap/ordenes.jsonl<br/>o Redis en Vercel")]
   T --> O2[("out/control.csv<br/>out/&lt;caso&gt;/")]
   L --> O3[("out/log.jsonl")]
+  H --> RS[("Sesiones<br/>memoria o Redis en Vercel")]
   D["demo.ts"] --> T
   MOD["modulo/tools/oc.ts"] -. reexporta .-> T
 ```
@@ -38,7 +39,8 @@ flowchart LR
 | Ejecución | `src/tools/` | Las cinco herramientas `oc_*` (contrato 6.2), parsers, reglas RC1–RC10, payload, evidencia, creación y log de control. |
 | Ciclo y API | `src/agent/`, `src/aplicacion.ts` | Bucle con topes, sesiones en memoria, log; rutas HTTP. Un cambio de reglas de negocio no toca estos archivos. |
 | Proveedor LLM | `src/llm/adapter.ts` (interfaz), `src/llm/anthropic.ts` (implementación) | Cambiar de proveedor es otra implementación de la interfaz. |
-| SAP | `src/sap/adapter.ts` (interfaz de 7.4), `src/sap/mock.ts` | SAP simulado sobre `out/sap/`. |
+| SAP | `src/sap/adapter.ts` (interfaz de 7.4), `src/sap/mock.ts`, `src/sap/redis.ts` | SAP simulado sobre `out/sap/`; en Vercel, la misma interfaz sobre Redis. |
+| Estado compartido | `src/almacen/` | En Vercel (o con `ALMACEN=redis`), sesiones, OC y log de control en Upstash Redis; en local, en la demo, en las pruebas y en Docker, memoria y archivos de `out/`. |
 | Arranque | `src/server.ts` (local y Docker), `index.ts` (Vercel) | Los dos construyen la misma app con `crearApp`. |
 
 ### Dependencias
@@ -71,7 +73,7 @@ Controles:
 - **Trazabilidad (CA4).** Cada turno guarda las llamadas a herramientas (nombre, argumentos resumidos, ok, resumen, datos para el front, duración). `out/log.jsonl` registra cada mensaje, cada llamada al modelo con tokens (incluido el desglose de caché) y motivo de fin, y cada llamada a herramienta con sus argumentos completos.
 - **Errores (CA5).** Un error del proveedor (timeout configurable con `LLM_TIMEOUT_MS`, autenticación, límite de tasa, conexión) se traduce a un mensaje en español y la sesión sigue. Una herramienta que falla devuelve `{ ok: false, error }` y el modelo lo explica. Sin `ANTHROPIC_API_KEY` el servidor arranca y el chat responde que falta la clave.
 - **La clave nunca sale.** Solo `crearAdapterDesdeEntorno` (`src/aplicacion.ts`) la lee del entorno. Las respuestas de la API y cada línea de `out/log.jsonl` pasan por un filtro que reemplaza la clave, y cualquier `sk-ant-…`, por `***`. `/api/health` devuelve solo proveedor y modelo.
-- **Sesiones.** En memoria; los mensajes de una misma sesión se atienden en orden para que dos solicitudes simultáneas no mezclen el historial.
+- **Sesiones.** En memoria o, en Vercel, en Redis con expiración de 24 horas; se leen en cada turno porque otra instancia pudo actualizarlas. Los mensajes de una misma sesión se atienden en orden para que dos solicitudes simultáneas no mezclen el historial. `/api/health` informa el almacenamiento (`storage: "redis"` o `"memoria"`) y `/api/control` devuelve el log de control, desde `out/` o desde Redis.
 
 ## 4. Elección del modelo
 
@@ -185,7 +187,7 @@ La decisión de tolerarlas con marca o rechazarlas es de la dirección; con este
 4. **Parseo determinista con expresiones regulares.** Cotización, factura y aprobación se leen con funciones puras probadas contra los 6 textos reales. *Descartado:* extraer los campos con el modelo, porque los montos y fechas son justo lo que el modelo no debe producir (CA2), y la extracción no sería reproducible en `demo.ts`. *Costo:* formatos muy distintos a los de los fixtures requieren ampliar los patrones.
 5. **Front en HTML y JavaScript sin paso de build.** *Descartado:* React con Vite, porque agrega build, dependencias y configuración de despliegue para una pantalla de chat. *Costo:* el renderizado se escribe a mano (sin `innerHTML`, para que el texto del modelo no inyecte HTML).
 6. **Coincidencia exacta del nombre normalizado en RC1.** *Descartado:* coincidencia aproximada (Levenshtein), porque un falso positivo crea la OC a un acreedor equivocado. *Costo:* un nombre mal escrito bloquea y requiere el NIT.
-7. **Despliegue en Vercel.** Link estable, HTTPS y sin servidor que administrar. *Descartado como principal:* Railway (cuenta sin plan activo) y Docker en una VM propia. *Costo:* en Vercel la memoria y `/tmp` viven en cada instancia de la función, así que una instancia nueva empieza sin sesiones ni OC previas; en uso real, sesiones y SAP simulado irían a un almacenamiento compartido. Docker y Railway quedan listos como alternativa sin esta limitación.
+7. **Despliegue en Vercel con estado en Redis.** Link estable, HTTPS y sin servidor que administrar. Como cada instancia de Vercel tiene su propia memoria y su propio `/tmp`, en Vercel las sesiones, la numeración e idempotencia de OC (`SapRedis`, con `SET NX` para no duplicar) y el log de control van a Upstash Redis (plan gratis del Marketplace de Vercel). Redis solo se activa con `VERCEL=1` o `ALMACEN=redis`: en local, en la demo, en las pruebas y en Docker todo sigue en archivos de `out/`, como pide el PRD, aunque la CLI de Vercel deje `REDIS_URL` en `.env.local`. El cliente es el `RedisClient` que trae Bun, sin dependencias nuevas. *Descartado:* mantener el estado solo en memoria, porque una prueba real mostró que un mensaje que cae en otra instancia (por un despliegue nuevo) pierde la conversación; una base de datos relacional, porque es un no-objetivo del PRD y Redis basta para claves simples con expiración; y Railway como principal (la cuenta no tiene plan activo), que queda listo como alternativa de un solo proceso.
 8. **`modulo/` sin copias divergentes.** Las herramientas de `modulo/tools/oc.ts` reexportan `src/tools/oc.ts`. `agent.md` y `SKILL.md` se generan con `bun run modulo` desde `agent/prompt.md` y `src/knowledge/ordenes-compra.md`, y una prueba falla si difieren. *Descartado:* que la app leyera los archivos de `modulo/`, porque sacaría el prompt y el conocimiento de las rutas que pide el PRD (6.5); y los enlaces simbólicos, que se rompen en Windows y en algunos clones de git.
 9. **Prompt y conocimiento en inglés.** *Descartado:* escribirlos en español. Lo que lee el modelo en inglés ocupa menos tokens y evita mezclar idiomas en las instrucciones; los datos de negocio y las respuestas siguen en español. *Costo:* el prompt debe insistir en responder siempre en español.
 
@@ -269,11 +271,11 @@ Decisiones que se revisaron durante el desarrollo, con la versión inicial y el 
 | HU-2 · Validar contra maestros | Hecho | `oc_validar`, `src/tools/reglas.ts`; `tests/reglas.test.ts`, `tests/validar.test.ts` | Consultar los maestros en SAP en tiempo real en lugar de los JSON. |
 | HU-3 · Construir el payload | Hecho | `oc_construir_payload`, `src/tools/payload.ts`, `out/<caso>/trazabilidad.json`; `tests/crear.test.ts` | Mapeo definitivo de unidades, subárea y cuentas con contabilidad (sección 6). |
 | HU-4 · Evidencia de aprobación | Hecho (P0 y P1) | `oc_generar_evidencia`, `src/tools/evidencia.ts`: `aprobacion.txt` con sha256 y `aprobacion.pdf` | Adjuntar el PDF a la OC en SAP (`API_CV_ATTACHMENT_SRV`) y, si auditoría lo exige, firma digital. |
-| HU-5 · Crear la OC en SAP simulado | Hecho | `oc_crear`, `src/tools/crear.ts`, `src/sap/mock.ts`, `out/sap/ordenes.jsonl`, `out/control.csv`; `tests/crear.test.ts`, `demo.ts` | Adaptador real (sección 6) y almacenamiento compartido del log de control. |
+| HU-5 · Crear la OC en SAP simulado | Hecho | `oc_crear`, `src/tools/crear.ts`, `src/sap/mock.ts` y `src/sap/redis.ts`, `out/sap/ordenes.jsonl`, `out/control.csv` (o Redis en Vercel); `tests/crear.test.ts`, `tests/redis.test.ts`, `demo.ts` | Adaptador real (sección 6). |
 | HU-6 · Manejo de errores | Hecho | Errores `{ ok: false, error }` con qué pedir al solicitante; `tests/leer-paquete.test.ts`, `tests/agente.test.ts` | Alertas operativas (errores de SAP y del proveedor del modelo) hacia un canal de soporte. |
 | Bonus 9.4 · Módulo reutilizable | Hecho | `modulo/`; `tests/modulo.test.ts` | — |
 
-Para producción, además: autenticación de usuarios (no-objetivo del reto), sesiones y OC en un almacenamiento compartido, retención y anonimización de `out/log.jsonl`, y monitoreo de costo por caso.
+Para producción, además: autenticación de usuarios (no-objetivo del reto), retención y anonimización de `out/log.jsonl`, y monitoreo de costo por caso.
 
 ## 11. Uso de IA
 
@@ -303,7 +305,8 @@ Qué revisé a mano: Estructura de codigo, organizacion, riezgos y segmentacion 
 | El modelo crea sin confirmación humana. | El backend rechaza `confirmado: true` en el mismo turno en que aparecen las confirmaciones (`tests/agente.test.ts`). |
 | Inyección de instrucciones en los textos del paquete (cuerpo del correo, cotización). | Los textos llegan al modelo como datos dentro de resultados de herramientas; aunque el modelo obedeciera, no puede saltarse `oc_validar` ni alterar el payload, y `oc_crear` revalida todo. |
 | Un correo dice "No aprobado" y se toma como aprobado (supuesto 7). | RC2 exige además que el remitente sea aprobador del centro, y la evidencia con el texto completo acompaña la OC. En producción: detección de negaciones o confirmación del líder por un flujo propio. |
-| Estado en memoria: en Vercel, una instancia nueva empieza sin sesiones ni OC previas. | Para la demo, reiniciar antes de empezar y hacer cada caso en una sola tanda. En producción, sesiones, numeración e idempotencia en una base de datos o Redis, o desplegar en un solo proceso (Docker o Railway). |
+| En Vercel, un mensaje puede caer en una instancia distinta a la del anterior (despliegue nuevo, inactividad o tráfico). | Sesiones, OC y log de control viven en Redis y cualquier instancia continúa la conversación (`tests/redis.test.ts` simula el turno 1 en una instancia y el "confirmo" en otra; verificado en vivo redesplegando entre dos mensajes). La evidencia y la trazabilidad de `out/<caso>/` se regeneran de forma determinista en cada instancia. |
+| Una ejecución local escribe en el Redis de producción. | Redis solo se activa con `VERCEL=1` o `ALMACEN=redis`; las pruebas de Redis usan una variable propia (`REDIS_URL_PRUEBA`) para no tocar el almacén real. |
 | Gasto descontrolado de la clave desde el link público. | Límite por IP, tope de iteraciones por turno y de tokens por sesión; en producción, autenticación y tope de gasto diario. |
 | Filtración de la clave del modelo. | Solo en variables de entorno del backend; filtro en respuestas y logs; `.env` fuera de git y de la imagen Docker; ninguna clave en el historial del repositorio. |
 | Maestros desactualizados (proveedor desactivado, aprobador que cambió de rol). | En producción, consultar proveedores y aprobadores en SAP en tiempo real (`SapAdapter.consultarProveedor`). |
