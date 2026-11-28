@@ -157,7 +157,16 @@ export const ejecutarTurno = async (sesion: Sesion, mensaje: string, deps: Depen
       sesion.tokens.salida += tokens.salida
       await registrarEvento(
         deps.directory,
-        { sessionId: sesion.id, tipo: "modelo", iteracion, motivoFin, tokens, llamadas: r.data.llamadas.map((l) => l.nombre) },
+        {
+          sessionId: sesion.id,
+          tipo: "modelo",
+          modelo: deps.adapter.modelo,
+          iteracion,
+          motivoFin,
+          tokens,
+          desgloseEntrada: r.data.desgloseEntrada ?? null,
+          llamadas: r.data.llamadas.map((l) => l.nombre),
+        },
         ahora(),
       )
       sesion.mensajes.push({ rol: "assistant", contenido: texto, llamadas: r.data.llamadas, nativo: r.data.nativo })

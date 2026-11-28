@@ -87,6 +87,11 @@ const aRespuesta = (r: BetaMessage): RespuestaLlm => {
       entrada: u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
       salida: u.output_tokens,
     },
+    desgloseEntrada: {
+      sinCache: u.input_tokens,
+      lecturaCache: u.cache_read_input_tokens ?? 0,
+      escrituraCache: u.cache_creation_input_tokens ?? 0,
+    },
     motivoFin: MOTIVOS[r.stop_reason ?? ""] ?? "otro",
     nativo: bloques,
   }

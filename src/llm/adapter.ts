@@ -21,10 +21,13 @@ export type DefinicionHerramienta = {
 
 export type Tokens = { entrada: number; salida: number }
 
+export type DesgloseEntrada = { sinCache: number; lecturaCache: number; escrituraCache: number }
+
 export type RespuestaLlm = {
   texto: string | null
   llamadas: LlamadaHerramienta[]
   tokens: Tokens
+  desgloseEntrada?: DesgloseEntrada
   motivoFin: "fin" | "herramientas" | "limite_tokens" | "rechazo" | "otro"
   nativo?: unknown
 }

@@ -2,9 +2,11 @@
 
 Agente conversacional que lee el paquete de una solicitud de compra, lo valida contra los maestros, construye la OC y la crea en un SAP simulado. Especificación: PRD del Reto 03 de Periferia IT Group. Planteamiento: [SOLUCION.md](SOLUCION.md).
 
+**Link de prueba:** https://reto-03-ordenes-compra.vercel.app (sin clave de acceso).
+
 ## Requisitos
 
-- [Bun](https://bun.sh) 1.1 o superior.
+- [Bun](https://bun.sh) 1.4 o superior (probado con 1.4.5). Docker es opcional.
 
 ## Levantar en local
 

@@ -1,79 +1,193 @@
 # SOLUCIÓN · Reto 03 · Agente "Órdenes de Compra SAP"
 
+Link de prueba: **https://reto-03-ordenes-compra.vercel.app** · Repositorio: https://github.com/anditorres4/reto_3_periferia
+
 ## 1. Problema en una frase
 
-_Pendiente._
+La analista administrativa digita a mano en SAP cada orden de compra a partir de tres documentos y valida de memoria si el aprobador puede aprobar ese monto en ese centro de costo, lo que le cuesta tiempo, deja pasar errores que se corrigen en el cierre contable y le impide a la dirección medir cuántas OC se crean después de la factura.
+
+A quién le duele: a la analista (tiempo y errores de digitación), a contabilidad y auditoría (control del gasto y evidencia de aprobación) y a la dirección (no puede medir el desvío de proceso).
 
 ## 2. Arquitectura
 
-_Pendiente: diagrama y ubicación de prompt, conocimiento y ejecución._
+```mermaid
+flowchart LR
+  U([Analista]) --> W["Front de chat<br/>web/ (HTML + JS)"]
+  W -- "POST /api/chat" --> H["API Hono<br/>src/aplicacion.ts"]
+  H --> L["Ciclo del agente<br/>src/agent/loop.ts"]
+  P["agent/prompt.md<br/>(comportamiento)"] --> L
+  K["src/knowledge/ordenes-compra.md<br/>(conocimiento)"] --> L
+  L -- "enviar(mensajes, herramientas)" --> A["LlmAdapter<br/>src/llm/anthropic.ts"]
+  A --> M[("Claude API")]
+  L --> R["Registro oc_*<br/>src/agent/herramientas.ts"]
+  R --> T["Herramientas (ejecución)<br/>src/tools/oc.ts"]
+  T --> Q["Reglas y parámetros<br/>src/knowledge/reglas.ts"]
+  T --> F[("fixtures/<br/>solo lectura")]
+  T --> S["SapAdapter<br/>src/sap/mock.ts"]
+  S --> O1[("out/sap/ordenes.jsonl")]
+  T --> O2[("out/control.csv<br/>out/&lt;caso&gt;/")]
+  L --> O3[("out/log.jsonl")]
+  D["demo.ts"] --> T
+  MOD["modulo/tools/oc.ts"] -. reexporta .-> T
+```
+
+| Pieza | Dónde vive | Qué contiene |
+|---|---|---|
+| Comportamiento | `agent/prompt.md` | Cómo conversa el agente, orden de herramientas, cuándo pedir confirmación. En inglés; responde en español. |
+| Conocimiento | `src/knowledge/ordenes-compra.md` y `src/knowledge/reglas.ts` | El proceso, los maestros, qué significa cada regla y por qué se miden las retroactivas; tolerancias, sufijos societarios, unidades y acciones sugeridas. |
+| Ejecución | `src/tools/` | Las cinco herramientas `oc_*` (contrato 6.2), parsers, reglas RC1–RC10, payload, evidencia, creación y log de control. |
+| Ciclo y API | `src/agent/`, `src/aplicacion.ts` | Bucle con topes, sesiones en memoria, log; rutas HTTP. Un cambio de reglas de negocio no toca estos archivos. |
+| Proveedor LLM | `src/llm/adapter.ts` (interfaz), `src/llm/anthropic.ts` (implementación) | Cambiar de proveedor es otra implementación de la interfaz. |
+| SAP | `src/sap/adapter.ts` (interfaz de 7.4), `src/sap/mock.ts` | SAP simulado sobre `out/sap/`. |
+| Arranque | `src/server.ts` (local y Docker), `index.ts` (Vercel) | Los dos construyen la misma app con `crearApp`. |
 
 ### Dependencias
 
 | Dependencia | Para qué | Alternativa descartada |
 |---|---|---|
-| `zod` | Obligatoria por el PRD: argumentos de herramientas, fixtures, maestros y `OrdenCompra`. Trae mensajes en español (`z.locales.es`) y JSON Schema nativo para declarar herramientas al modelo. | — |
-| `hono` | API HTTP y archivos estáticos del front en un solo proceso, sin dependencias transitivas y con adaptador nativo para Bun. | `Bun.serve` a mano: obliga a escribir enrutamiento y archivos estáticos. Express: más pesado y pensado para Node. |
-| `pdf-lib` | Evidencia de aprobación en PDF (HU-4, P1). Puro JavaScript, sin binarios nativos ni navegador, y permite fijar las fechas del documento para que el PDF sea determinista. | `puppeteer` o Chrome headless: un navegador entero para un PDF de texto. `pdfkit`: depende de streams de Node y fuentes en disco. |
-| `@anthropic-ai/sdk` | Cliente oficial de Anthropic para el adaptador LLM: tipos de mensajes y herramientas, errores tipados (timeout, autenticación, límite de tasa) y reintentos. Solo lo importa `src/llm/anthropic.ts`. | `fetch` directo a la API: obliga a reimplementar tipos, errores y reintentos. Frameworks de agentes (LangChain, Agent SDK): imponen su propio ciclo, y el PRD exige uno propio con adaptador intercambiable. |
-| `typescript` (dev) | `tsc --noEmit` para la verificación de tipos estricta. | — |
-| `@types/bun` (dev) | Tipos de `Bun.*` y `bun:test`. | — |
+| `zod` | Obligatoria por el PRD: argumentos de herramientas, fixtures, maestros y `OrdenCompra`. Trae mensajes en español (`z.locales.es`) y convierte los esquemas a JSON Schema para declarar las herramientas al modelo. | — |
+| `hono` | API HTTP y archivos estáticos en un solo proceso, sin dependencias transitivas, con adaptador para Bun y despliegue directo en Vercel. | `Bun.serve` a mano: obliga a escribir enrutamiento, middleware y estáticos. Express: más pesado y pensado para Node. |
+| `@anthropic-ai/sdk` | Cliente oficial del proveedor: tipos de mensajes y herramientas, errores tipados (timeout, autenticación, límite de tasa) y reintentos. Solo lo importa `src/llm/anthropic.ts`. | `fetch` directo: reimplementar tipos, errores y reintentos. Frameworks de agentes (LangChain, Agent SDK): imponen su propio ciclo y el PRD exige uno propio con adaptador intercambiable. |
+| `pdf-lib` | Evidencia de aprobación en PDF (HU-4, P1). JavaScript puro, sin binarios ni navegador, y permite fijar las fechas para que el PDF sea idéntico entre ejecuciones. | Chrome headless o `puppeteer`: un navegador entero para un PDF de texto. `pdfkit`: depende de streams de Node y fuentes en disco. |
+| `@types/bun` | Tipos de `Bun.*` y `bun:test`. Está en `dependencies` y no en `devDependencies` porque la compilación de Vercel transpila con TypeScript y no instala dependencias de desarrollo. | — |
+| `typescript` (dev) | `bunx tsc --noEmit` para la verificación estricta de tipos. | — |
 
 ## 3. Ciclo del agente
 
-El ciclo vive en `src/agent/loop.ts` y solo conoce la interfaz propia `LlmAdapter.enviar(mensajes, herramientas, opciones)` (`src/llm/adapter.ts`). El proveedor concreto está en `src/llm/anthropic.ts`: cambiar de proveedor es escribir otra implementación de esa interfaz, sin tocar el ciclo.
-
-Un turno de `POST /api/chat`:
+El ciclo vive en `src/agent/loop.ts` y solo conoce la interfaz propia `LlmAdapter.enviar(mensajes, herramientas, opciones)`. Un turno de `POST /api/chat`:
 
 1. El mensaje de la analista se agrega al historial de la sesión (en memoria) y a `out/log.jsonl`.
-2. El backend arma el contexto del sistema leyendo `agent/prompt.md` (comportamiento) y `src/knowledge/ordenes-compra.md` (conocimiento) en cada turno, así un cambio en esos archivos aplica sin reiniciar el servidor. Las definiciones de herramientas salen del registro `src/agent/herramientas.ts`: cada export de `src/tools/oc.ts` se publica como `oc_<export>` y sus args zod se convierten a JSON Schema con `z.toJSONSchema`.
-3. Se llama al modelo. Si pide herramientas, cada llamada se valida con zod antes de ejecutarse. Si los argumentos no cumplen, o la herramienta no existe, el error vuelve al modelo como resultado de herramienta para que corrija, y el ciclo sigue. Las herramientas se ejecutan en orden y cada resultado se agrega al historial.
+2. El backend arma el contexto del sistema leyendo `agent/prompt.md` y `src/knowledge/ordenes-compra.md` en cada turno, así un cambio en esos archivos aplica sin reiniciar. Las herramientas salen del registro `src/agent/herramientas.ts`: cada export de `src/tools/oc.ts` se publica como `oc_<export>` y sus args zod se convierten a JSON Schema.
+3. Se llama al modelo. Si pide herramientas, cada llamada se valida con zod antes de ejecutarse; si no cumple, o la herramienta no existe, el error vuelve al modelo como resultado para que corrija, y el ciclo sigue. Las herramientas se ejecutan en orden y cada resultado se agrega al historial.
 4. El ciclo repite hasta que el modelo responde sin pedir herramientas.
 
 Controles:
 
-- **Tope de iteraciones (CA1).** `MAX_ITERACIONES` (25 por defecto) llamadas al modelo por turno. Al alcanzarlo, el backend no hace otra llamada al modelo: responde con un resumen armado de lo que se ejecutó (cada herramienta con su resultado) y lo que falta, y la analista puede escribir "continúa".
-- **Tope de tokens por sesión.** Antes de cada llamada se compara el acumulado de la sesión (entrada + salida) con `MAX_TOKENS_SESION`. Al superarlo, el turno termina con un mensaje claro y no se llama más al modelo.
-- **El modelo no afirma valores (CA2).** El prompt lo prohíbe. Además, los valores no dependen del modelo: los calculan las herramientas, y `oc_crear` vuelve a construir el payload y rechaza cualquier diferencia.
-- **Confirmación humana (CA3).** El prompt exige terminar el turno con una pregunta explícita. El backend lo hace cumplir: un caso queda *pendiente* cuando `oc_construir_payload` arma su OC, y deja de estarlo cuando `oc_crear` la crea. `needsConfirmation` es `true` si el turno terminó normalmente con algún caso pendiente. `oc_crear` con `confirmado: true` solo se acepta para un caso que ya estaba pendiente al empezar el turno, es decir, después de que la analista respondió a la pregunta. Si el modelo intenta confirmar en el mismo turno en que descubrió las confirmaciones, recibe un error y debe preguntar.
-- **Trazabilidad (CA4).** Cada turno guarda en la sesión las llamadas a herramientas (nombre, argumentos resumidos, ok, resumen del resultado, duración). `out/log.jsonl` registra cada mensaje, cada llamada al modelo con sus tokens y motivo de fin, y cada llamada a herramienta con sus argumentos completos.
-- **Errores (CA5).** Un error del proveedor (timeout, autenticación, límite de tasa, conexión) se traduce a un mensaje en español y el turno termina sin perder la sesión. Una herramienta que falla devuelve `{ ok: false, error }` al modelo, que lo explica. Sin `ANTHROPIC_API_KEY` el servidor arranca y el chat responde que falta la clave.
-- **La clave nunca sale.** Solo la lee `src/server.ts` desde el entorno para construir el adaptador. Las respuestas de la API y cada línea de `out/log.jsonl` pasan por un filtro que reemplaza la clave (y cualquier `sk-ant-…`) por `***`. `/api/health` solo devuelve proveedor y modelo.
-- **Límite por IP.** Además de los topes de iteraciones y tokens, `/api/chat` y `/api/reiniciar` aceptan como máximo `LIMITE_SOLICITUDES` solicitudes por IP en `LIMITE_VENTANA_MS` (30 cada 10 minutos por defecto) y responden 429 con `Retry-After` al superarlo, para que nadie gaste la clave sin límite desde el link público.
-- **Sesiones.** En memoria, con los mensajes de una misma sesión atendidos en orden, para que dos solicitudes simultáneas no mezclen su historial.
+- **Tope de iteraciones (CA1).** `MAX_ITERACIONES` (25 por defecto) llamadas al modelo por turno. Al alcanzarlo, el backend no vuelve a llamar al modelo: responde con un resumen armado de lo que se ejecutó y lo que falta, y la analista puede escribir "continúa".
+- **Tope de tokens por sesión.** Antes de cada llamada se compara el acumulado de la sesión con `MAX_TOKENS_SESION` (400.000 por defecto); al superarlo, el turno termina con un mensaje claro.
+- **Límite por IP.** `/api/chat` y `/api/reiniciar` aceptan `LIMITE_SOLICITUDES` solicitudes por IP en `LIMITE_VENTANA_MS` (30 cada 10 minutos) y responden 429 con `Retry-After`, para que nadie gaste la clave sin límite desde el link público.
+- **El modelo no afirma valores (CA2).** El prompt lo prohíbe, y el diseño lo hace innecesario: los valores los calculan las herramientas y `oc_crear` reconstruye el payload y rechaza cualquier diferencia.
+- **Confirmación humana (CA3).** El prompt exige terminar el turno con una pregunta explícita, y el backend lo hace cumplir. Un caso queda *pendiente* cuando `oc_construir_payload` arma su OC y deja de estarlo cuando `oc_crear` la crea; `needsConfirmation` es `true` si el turno terminó con algún caso pendiente. `oc_crear` con `confirmado: true` solo se acepta para un caso que ya estaba pendiente al empezar el turno, es decir, después de que la analista respondió. Si el modelo intenta confirmar en el mismo turno en que encontró las confirmaciones, recibe un error. El front resalta ese estado y los botones "Confirmo" y "No crear" envían ese texto como un mensaje más.
+- **Trazabilidad (CA4).** Cada turno guarda las llamadas a herramientas (nombre, argumentos resumidos, ok, resumen, datos para el front, duración). `out/log.jsonl` registra cada mensaje, cada llamada al modelo con tokens (incluido el desglose de caché) y motivo de fin, y cada llamada a herramienta con sus argumentos completos.
+- **Errores (CA5).** Un error del proveedor (timeout configurable con `LLM_TIMEOUT_MS`, autenticación, límite de tasa, conexión) se traduce a un mensaje en español y la sesión sigue. Una herramienta que falla devuelve `{ ok: false, error }` y el modelo lo explica. Sin `ANTHROPIC_API_KEY` el servidor arranca y el chat responde que falta la clave.
+- **La clave nunca sale.** Solo `crearAdapterDesdeEntorno` (`src/aplicacion.ts`) la lee del entorno. Las respuestas de la API y cada línea de `out/log.jsonl` pasan por un filtro que reemplaza la clave, y cualquier `sk-ant-…`, por `***`. `/api/health` devuelve solo proveedor y modelo.
+- **Sesiones.** En memoria; los mensajes de una misma sesión se atienden en orden para que dos solicitudes simultáneas no mezclen el historial.
 
 ## 4. Elección del modelo
 
-- **Proveedor:** Anthropic, con el SDK oficial (`@anthropic-ai/sdk`) sobre la Messages API y un ciclo propio, como exige el PRD (6.1 y 6.3).
-- **Modelo:** `claude-opus-5-5` por defecto, configurable con `MODEL`. El caso exige seguir un flujo de cinco herramientas, pasar objetos grandes (el paquete y el payload) sin alterarlos y respetar reglas de confirmación; ahí importa más la precisión en el uso de herramientas que el costo por token. Para bajar costo se puede usar `MODEL=claude-sonnet-5-5` sin cambiar código.
-- **Configuración:** esfuerzo `medium` (el valor por defecto de Opus 5.5, fijado de forma explícita); el razonamiento adaptativo viene siempre activo en este modelo. El contenido del asistente, incluidos sus bloques de razonamiento, se reenvía tal cual en cada llamada, como pide la API. El prompt del sistema y la lista de herramientas llevan `cache_control`, para que las llamadas siguientes del mismo turno lean el prefijo desde caché. Está activado el *fallback* del lado del servidor (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`): si el modelo declina una solicitud por sus clasificadores de seguridad, la API la reintenta en otro modelo en la misma llamada. Se envía solo a los modelos que lo admiten.
-- **Costo estimado por caso:** medido con sol-004 de punta a punta (el prompt de la sección 11 y luego "confirmo"): 6 llamadas al modelo, 77.835 tokens de entrada y 3.938 de salida. A precio de lista de Opus 5.5 (USD 4 por millón de tokens de entrada y 20 por millón de salida) son como máximo **USD 0,39 por caso**. El costo real es menor, porque el prompt del sistema y las herramientas se leen desde caché a una décima del precio y el contador de entrada incluye esas lecturas. Un caso sin confirmaciones ahorra el segundo turno. Con `MODEL=claude-sonnet-5-5` el mismo flujo costaría la mitad.
+- **Proveedor:** Anthropic, con el SDK oficial sobre la Messages API y un ciclo propio, como exige el PRD (6.1 y 6.3).
+- **Modelo:** `claude-opus-5-5` por defecto, configurable con `MODEL`. El caso exige seguir un flujo de cinco herramientas, pasar objetos grandes (el paquete y el payload) sin alterarlos y respetar las reglas de confirmación; ahí pesa más la precisión con herramientas que el precio por token. Con `MODEL=claude-sonnet-5-5` corre sin cambiar código, a la mitad del precio.
+- **Configuración:** esfuerzo `medium` fijado de forma explícita (el razonamiento adaptativo viene siempre activo en este modelo). El contenido del asistente, con sus bloques de razonamiento, se reenvía tal cual en cada llamada. El prompt del sistema y la lista de herramientas llevan `cache_control`, así las llamadas siguientes leen ese prefijo desde caché. Está activado el *fallback* del lado del servidor (`fallbacks: "default"`): si el modelo declina por sus filtros de seguridad, la API reintenta en otro modelo en la misma llamada.
+- **Costo por caso,** medido con `out/log.jsonl` (2026-11-27), al precio vigente de Opus 5.5: USD 4 por millón de tokens de entrada, 20 por millón de salida, 0,20 por millón leído de caché y 5 por millón escrito en caché.
+
+| Caso | Llamadas al modelo | Entrada sin caché | Leída de caché | Escrita en caché | Salida | Costo |
+|---|---|---|---|---|---|---|
+| sol-001 (se crea sola; primera llamada, escribe la caché) | 5 | 10.816 | 40.532 | 10.133 | 2.688 | USD 0,16 |
+| sol-002 (bloqueada por RC1) | 3 | 3.162 | 30.399 | 0 | 1.213 | USD 0,04 |
+| sol-004 (confirmación en dos turnos) | 6 | 16.677 | 60.798 | 0 | 3.308 | USD 0,15 |
+
+  Un caso cuesta entre **USD 0,04 y 0,16**. Sin la caché, los mismos tokens costarían entre USD 0,16 y 0,38: la caché ahorra entre el 60 y el 75 %.
 
 ## 5. Matriz de controles
 
-_Pendiente: implementación de RC1–RC10 y cuál fue la más difícil._
+Cada regla es una función pura en `src/tools/reglas.ts` que devuelve `null` o un hallazgo `{ regla, tipo, detalle, valores }`; `evaluarReglas` arma `{ apta, bloqueos, confirmaciones, derivados, retroactiva }`. Los parámetros (tolerancias, sufijos, acciones sugeridas) viven en `src/knowledge/reglas.ts`. Pruebas por regla con valores límite en `tests/reglas.test.ts`; los 6 casos, en `tests/validar.test.ts`.
 
-### RC3 · Tope del aprobador: caso sol-003
+| Regla | Implementación | Tipo | Dispara en |
+|---|---|---|---|
+| RC1 | `resolverProveedor`: por NIT (solo dígitos, sin DV); sin NIT, nombre normalizado (sin tildes, puntuación ni sufijos societarios) con coincidencia exacta; ambiguo o inexistente bloquea; inactivo bloquea. | Bloqueo | sol-002 (NIT 901999000 inexistente) |
+| RC2 | La aprobación existe, `aprobado = true` y el remitente está entre los aprobadores del centro. El detalle incluye el tope máximo del centro. | Bloqueo | sol-003 |
+| RC3 | `valor_total` ≤ tope del remitente en ese centro; se evalúa solo si RC2 lo identificó. | Bloqueo | — (ver abajo) |
+| RC4 | La subárea pertenece al centro; centro inexistente también bloquea aquí. | Bloqueo | — |
+| RC5 | `|cotización − solicitud| ≤ 2 % × solicitud` (inclusivo); sin cotización o con monedas distintas, confirmación. Devuelve ambos valores, la diferencia y el porcentaje. | Confirmación | sol-004 (6 %) |
+| RC6 | Sin `indicador_iva`: se deriva de `indicador_iva_default` del proveedor y se pide confirmación. | Confirmación + derivado | sol-006 |
+| RC7 | Sin `condiciones_pago`: se derivan del proveedor; solo informativo. | Derivado | sol-006 |
+| RC8 | Factura con fecha < `fecha_solicitud` → `retroactiva = true` y confirmación; queda en `out/control.csv`. | Confirmación | sol-005 |
+| RC9 | Fecha local de la aprobación < `fecha_solicitud` → confirmación. | Confirmación | — |
+| RC10 | `|cantidad × valor_unitario − valor_total| > 1` → bloqueo. | Bloqueo | — |
 
-RC3 solo se evalúa cuando RC2 confirma que el remitente es aprobador del `centro_costo`, porque el tope se define por pareja aprobador–centro. En sol-003 el remitente (fvargas) es aprobador de CC-3030, no de CC-2020, así que no tiene tope en ese centro. El bloqueo se reporta solo como RC2 y RC3 no se marca, para que cada bloqueo tenga una sola causa y una sola acción correctiva.
+Si RC1 falla, RC6 y RC7 no se evalúan; si falta la aprobación, RC9 tampoco. Así cada bloqueo tiene una sola causa y una sola acción.
 
-Aun así, sol-003 tampoco pasaría RC3 con el aprobador correcto: el único aprobador de CC-2020 (rtorres) tiene tope de 30.000.000 y la solicitud es de 74.000.000. Ningún aprobador de CC-2020 puede aprobar esta compra. Por eso el detalle del bloqueo RC2 incluye el tope máximo disponible en el centro.
+### La más difícil: RC3 y su relación con RC2 (caso sol-003)
 
-El correo de aprobación dice que la compra es "para el equipo de preventa", y Preventa es subárea de CC-3030, donde fvargas tiene tope de 80.000.000. Lo más probable es que la solicitud esté imputada al centro equivocado. El agente no corrige el centro por su cuenta: la acción sugerida pide a la analista confirmar con el solicitante si la imputación correcta es CC-3030 / Preventa.
+RC3 solo tiene sentido cuando RC2 confirma que el remitente es aprobador del `centro_costo`, porque el tope se define por pareja aprobador–centro. En sol-003 el remitente (fvargas) aprueba en CC-3030, no en CC-2020, así que no tiene tope en ese centro. La primera versión bloqueaba por RC2 y RC3 a la vez, con un tope 0 artificial; la versión final reporta solo RC2, para que la analista reciba una causa y una acción.
+
+Aun así, sol-003 tampoco pasaría RC3 con el aprobador correcto: el único aprobador de CC-2020 (rtorres) tiene tope de 30.000.000 y la solicitud es de 74.000.000. Por eso el detalle de RC2 incluye el tope máximo del centro. Además, el correo de aprobación dice que la compra es "para el equipo de preventa", y Preventa es subárea de CC-3030, donde fvargas tiene tope de 80.000.000: lo más probable es que la solicitud esté imputada al centro equivocado. El agente no corrige el centro por su cuenta; la acción sugerida pide verificarlo con el solicitante.
 
 ## 6. Diseño del adaptador SAP real
 
-_Pendiente._
+**Opción elegida: OData V2 `API_PURCHASEORDER_PROCESS_SRV`** (S/4HANA), con la API de adjuntos `API_CV_ATTACHMENT_SRV` para la evidencia, y la carga por archivo como plan B.
+
+Por qué, con una viabilidad no confirmada:
+
+- Es una API liberada y documentada por SAP: estable entre versiones, con autorización estándar y sin desarrollo ABAP.
+- Funciona por HTTPS y JSON desde Bun, sin las librerías nativas de RFC que exige `BAPI_PO_CREATE1`.
+- Con S/4HANA Cloud se habilita con un *communication arrangement* del escenario de integración de órdenes de compra; on-premise, publicando el servicio en el Gateway.
+- Si la empresa está en ECC, la misma interfaz `SapAdapter` se implementa sobre `BAPI_PO_CREATE1` detrás de SAP Integration Suite o de un servicio intermedio, sin tocar el agente. Integration Suite se justifica si ya existe en la empresa, porque suma licencia y operación.
+
+**Mapeo del payload (7.4) a `A_PurchaseOrder` (creación profunda, cabecera y posiciones en una sola llamada):**
+
+| Payload | Campo SAP | Nota |
+|---|---|---|
+| `sociedad` | `CompanyCode` | "1000" |
+| `organizacion_compras` | `PurchasingOrganization` | "1000" |
+| — | `PurchaseOrderType`, `PurchasingGroup` | Configuración del adaptador (por ejemplo `NB` y el grupo de compras de administración). |
+| `proveedor.codigo_sap` | `Supplier` | |
+| `moneda` | `DocumentCurrency` | |
+| `condiciones_pago` | `PaymentTerms` | |
+| `referencia.solicitud_id` | `CorrespncExternalReference` (o un campo propio de cabecera) | Clave de idempotencia. |
+| `aprobador`, `excepciones`, `referencia.cotizacion_ref` | Texto de cabecera | Quién aprobó, cuándo, qué excepciones confirmó la analista. |
+| `posiciones[].numero` | `to_PurchaseOrderItem.PurchaseOrderItem` | 10, 20, 30… |
+| `posiciones[].descripcion` | `PurchaseOrderItemText` | 40 caracteres; el texto completo como texto largo de la posición. |
+| `posiciones[].cantidad`, `unidad` | `OrderQuantity`, `PurchaseOrderQuantityUnit` | `UN`/`H`/`MES` se traducen a las unidades ISO configuradas en SAP. |
+| `posiciones[].precio_unitario` | `NetPriceAmount` | **Convertido a neto:** las cotizaciones vienen con IVA incluido, y en SAP precio neto + `TaxCode` calcula el impuesto; `neto = precio / (1 + tasa)`, con la tasa de `indicadores-iva.json`. |
+| `posiciones[].indicador_iva` | `TaxCode` | |
+| `posiciones[].centro_costo` | `to_AccountAssignment.CostCenter`, con `AccountAssignmentCategory = "K"` | Cuenta de mayor por configuración. |
+| `posiciones[].subarea` | Campo de imputación adicional (orden interna o campo propio) | No existe un campo estándar de subárea; se acuerda con contabilidad. |
+| `aprobacion.pdf` | `API_CV_ATTACHMENT_SRV`, objeto `BUS2012` | Se adjunta después de crear la OC. |
+
+**Autenticación y credenciales.** OAuth 2.0 *client credentials* (S/4HANA Cloud) o un usuario técnico de comunicación con permisos mínimos (crear y consultar OC, adjuntar documentos). Las credenciales viven solo en el gestor de secretos del backend (variables de entorno del despliegue o un *vault*), nunca en el agente, el prompt, el front ni los logs. Cada escritura OData pide antes su token CSRF.
+
+**Idempotencia y error parcial.**
+
+- Antes de crear, `buscarOrdenPorReferencia(solicitud_id)` consulta `A_PurchaseOrder` filtrando por la referencia. Si existe, devuelve ese número.
+- Ante un timeout o un error de red al crear, nunca se reintenta a ciegas: primero se vuelve a consultar por la referencia.
+- La creación profunda es atómica (cabecera y posiciones se crean juntas o no se crea nada), así que el error parcial posible es el adjunto. Si la OC se creó pero el adjunto falló, se registra en `control.csv` como "creada sin evidencia" y se reintenta solo el adjunto, sin volver a crear la OC.
+- Los errores de negocio de SAP (proveedor bloqueado, período cerrado) se devuelven como `{ ok: false, error }` con el mensaje de SAP.
+
+**Plan B si la conexión no es viable.** El agente ya hace todo el trabajo de validación y armado; lo único que cambia es el último paso:
+
+1. `oc_crear` deja la OC lista para pegar en ME21N, en el orden de los campos de la transacción.
+2. Genera un archivo de carga masiva (CSV para SAP S/4HANA Migration Cockpit o LSMW) con las OC aprobadas del día.
+3. La analista crea la OC y le escribe al agente el número que asignó SAP, para que `control.csv` siga midiendo resultado y retroactivas.
+
+Aun sin integración, se elimina la validación de memoria y casi toda la digitación.
 
 ## 7. Lectura del proceso
 
-_Pendiente._
+*Para la dirección.* Una OC retroactiva es la que se crea cuando la factura ya llegó: la compra se hizo antes de tener orden, cotización comparada y aprobación sobre el monto. En los datos del reto, sol-005 es un caso típico. La factura es del 10 de agosto, la solicitud del 27 y la aprobación del 28, y el correo del líder lo dice: "ya llegó la factura, por favor crear la OC para poder radicarla". Además, la solicitante es la misma analista de compras que crea la OC, de modo que no hay separación de funciones.
+
+El problema no es administrativo. Cuando la OC llega después, el presupuesto no se compromete a tiempo, nadie compara la cotización antes de comprar y la aprobación queda como un trámite para poder pagar, sin control real. Hoy no se sabe cuántas compras siguen ese camino. Desde ahora cada intento queda en `out/control.csv` con la marca `retroactiva`, y el indicador es directo: OC retroactivas sobre OC creadas, por centro de costo y por mes.
+
+Propongo cuatro cambios:
+
+1. **Política "sin OC no hay pago"**, con una excepción explícita para compras menores bajo un monto definido.
+2. **Solicitud antes de comprar:** el agente puede procesar la solicitud y la cotización apenas llegan, antes de la factura, así crear la OC a tiempo cuesta menos que saltársela.
+3. **Separación de funciones:** quien solicita no crea su propia OC.
+4. **Reporte mensual** del porcentaje de retroactivas por centro, enviado a cada líder.
+
+La decisión de tolerarlas con marca o rechazarlas es de la dirección; con este indicador se toma con datos.
 
 ## 8. Decisiones y trade-offs
 
-- **`modulo/` sin copias divergentes.** Las herramientas de `modulo/tools/oc.ts` reexportan `src/tools/oc.ts`, así que no hay nada que pueda divergir. `agent.md` y `SKILL.md` necesitan un frontmatter que el prompt y el conocimiento de la app no llevan; un script (`bun run modulo`) los genera desde `agent/prompt.md` y `src/knowledge/ordenes-compra.md`, y una prueba falla si el archivo generado difiere de su fuente. *Descartado:* que la app leyera directamente los archivos de `modulo/`, porque sacaría el comportamiento de `agent/prompt.md` y el conocimiento de `src/knowledge/`, que es la separación que pide el PRD (6.5); y los enlaces simbólicos, que se rompen en Windows y en algunos clones de git.
-
-_Pendiente: las demás decisiones._
+1. **Ciclo propio sobre la Messages API.** El ciclo, los topes y la confirmación están en `src/agent/loop.ts` y hablan con una interfaz propia (`LlmAdapter`). *Descartado:* el Tool Runner del SDK y los frameworks de agentes (LangChain, Agent SDK), porque acoplan el ciclo al proveedor y el PRD exige que cambiar de proveedor no toque el ciclo. *Costo:* mantener a mano el bucle, la validación de argumentos y el reenvío del contenido del asistente.
+2. **`oc_crear` no confía en el modelo.** Vuelve a leer el paquete, revalida, reconstruye el payload y lo compara campo por campo con el recibido; cualquier diferencia rechaza la creación. *Descartado:* crear con el payload que manda el modelo después de una validación previa, porque el modelo podría "arreglar" un monto (riesgo explícito del PRD §10). *Costo:* trabajo duplicado en cada creación (milisegundos).
+3. **CA3 lo hace cumplir el backend, no solo el prompt.** `confirmado: true` solo se acepta para un caso que quedó pendiente en un turno anterior. *Descartado:* confiar en que el prompt baste, porque un modelo puede interpretar mal "no la crees hasta que confirme". *Costo:* el backend lleva estado de casos pendientes por sesión.
+4. **Parseo determinista con expresiones regulares.** Cotización, factura y aprobación se leen con funciones puras probadas contra los 6 textos reales. *Descartado:* extraer los campos con el modelo, porque los montos y fechas son justo lo que el modelo no debe producir (CA2), y la extracción no sería reproducible en `demo.ts`. *Costo:* formatos muy distintos a los de los fixtures requieren ampliar los patrones.
+5. **Front en HTML y JavaScript sin paso de build.** *Descartado:* React con Vite, porque agrega build, dependencias y configuración de despliegue para una pantalla de chat. *Costo:* el renderizado se escribe a mano (sin `innerHTML`, para que el texto del modelo no inyecte HTML).
+6. **Coincidencia exacta del nombre normalizado en RC1.** *Descartado:* coincidencia aproximada (Levenshtein), porque un falso positivo crea la OC a un acreedor equivocado. *Costo:* un nombre mal escrito bloquea y requiere el NIT.
+7. **Despliegue en Vercel.** Link estable, HTTPS y sin servidor que administrar. *Descartado como principal:* Railway (cuenta sin plan activo) y Docker en una VM propia. *Costo:* en Vercel la memoria y `/tmp` viven en cada instancia de la función, así que una instancia nueva empieza sin sesiones ni OC previas; en uso real, sesiones y SAP simulado irían a un almacenamiento compartido. Docker y Railway quedan listos como alternativa sin esta limitación.
+8. **`modulo/` sin copias divergentes.** Las herramientas de `modulo/tools/oc.ts` reexportan `src/tools/oc.ts`. `agent.md` y `SKILL.md` se generan con `bun run modulo` desde `agent/prompt.md` y `src/knowledge/ordenes-compra.md`, y una prueba falla si difieren. *Descartado:* que la app leyera los archivos de `modulo/`, porque sacaría el prompt y el conocimiento de las rutas que pide el PRD (6.5); y los enlaces simbólicos, que se rompen en Windows y en algunos clones de git.
+9. **Prompt y conocimiento en inglés.** *Descartado:* escribirlos en español. Lo que lee el modelo en inglés ocupa menos tokens y evita mezclar idiomas en las instrucciones; los datos de negocio y las respuestas siguen en español. *Costo:* el prompt debe insistir en responder siempre en español.
 
 ## 9. Supuestos
 
@@ -149,12 +263,50 @@ Decisiones que se revisaron durante el desarrollo, con la versión inicial y el 
 
 ## 10. Cobertura
 
-_Pendiente._
+| Historia | Estado | Evidencia | Qué falta para producción |
+|---|---|---|---|
+| HU-1 · Leer el paquete | Hecho | `oc_leer_paquete` (`src/tools/paquete.ts`, `parsers.ts`); `tests/leer-paquete.test.ts`, `tests/parsers.test.ts` | Leer `.xlsx` y PDF reales (la herramienta P1 `oc_leer_excel` no se hizo) y el correo directo desde el buzón. |
+| HU-2 · Validar contra maestros | Hecho | `oc_validar`, `src/tools/reglas.ts`; `tests/reglas.test.ts`, `tests/validar.test.ts` | Consultar los maestros en SAP en tiempo real en lugar de los JSON. |
+| HU-3 · Construir el payload | Hecho | `oc_construir_payload`, `src/tools/payload.ts`, `out/<caso>/trazabilidad.json`; `tests/crear.test.ts` | Mapeo definitivo de unidades, subárea y cuentas con contabilidad (sección 6). |
+| HU-4 · Evidencia de aprobación | Hecho (P0 y P1) | `oc_generar_evidencia`, `src/tools/evidencia.ts`: `aprobacion.txt` con sha256 y `aprobacion.pdf` | Adjuntar el PDF a la OC en SAP (`API_CV_ATTACHMENT_SRV`) y, si auditoría lo exige, firma digital. |
+| HU-5 · Crear la OC en SAP simulado | Hecho | `oc_crear`, `src/tools/crear.ts`, `src/sap/mock.ts`, `out/sap/ordenes.jsonl`, `out/control.csv`; `tests/crear.test.ts`, `demo.ts` | Adaptador real (sección 6) y almacenamiento compartido del log de control. |
+| HU-6 · Manejo de errores | Hecho | Errores `{ ok: false, error }` con qué pedir al solicitante; `tests/leer-paquete.test.ts`, `tests/agente.test.ts` | Alertas operativas (errores de SAP y del proveedor del modelo) hacia un canal de soporte. |
+| Bonus 9.4 · Módulo reutilizable | Hecho | `modulo/`; `tests/modulo.test.ts` | — |
+
+Para producción, además: autenticación de usuarios (no-objetivo del reto), sesiones y OC en un almacenamiento compartido, retención y anonimización de `out/log.jsonl`, y monitoreo de costo por caso.
 
 ## 11. Uso de IA
 
-_Pendiente._
+> Borrador para completar.
 
-## 12. Riesgos
+| Asistente | Para qué lo usé |
+|---|---|
+| Claude (chat) | [completar: diseño de la solución, análisis del PRD y de los casos, redacción y ajuste de prompts…] |
+| Claude Code | [completar: construcción del código por etapas (base, HU-1 a HU-6, ciclo del agente, front, despliegue, módulo), pruebas, verificación en navegador headless y en el link público…] |
 
-_Pendiente._
+Cómo trabajé con ellos: [completar: el PRD como fuente de verdad, un archivo de reglas permanentes para el asistente, un plan con la tabla de casos esperados antes de escribir código, verificación con `bun test`, `bunx tsc --noEmit` y `bun run demo.ts` en cada etapa].
+
+Qué descarté de lo que me propusieron y por qué:
+
+- [completar] Ejemplo: el asistente propuso detectar negaciones en "Aprobado" ("No aprobado" → falso); lo descarté para seguir la regla literal del PRD y dejé el riesgo documentado (supuesto 7).
+- [completar] Ejemplo: propuso reportar la factura como faltante solo cuando el correo la declaraba; lo cambié para cumplir HU-1 tal como está escrita (supuesto 1).
+- [completar] Ejemplo: propuso el prompt en español; lo pasé a inglés (supuesto 31).
+- [completar]
+
+Qué revisé a mano: [completar].
+
+## 12. Riesgos de producción
+
+| Riesgo | Mitigación |
+|---|---|
+| La conexión a SAP no es viable a corto plazo. | Plan B de la sección 6: OC lista para pegar en ME21N o archivo de carga masiva; el agente sigue validando y generando la evidencia. |
+| El modelo altera un monto o un código para que "cuadre". | Los valores salen de herramientas deterministas; `oc_crear` reconstruye el payload y rechaza cualquier diferencia (`tests/crear.test.ts`, `tests/seguridad.test.ts`). |
+| El modelo crea sin confirmación humana. | El backend rechaza `confirmado: true` en el mismo turno en que aparecen las confirmaciones (`tests/agente.test.ts`). |
+| Inyección de instrucciones en los textos del paquete (cuerpo del correo, cotización). | Los textos llegan al modelo como datos dentro de resultados de herramientas; aunque el modelo obedeciera, no puede saltarse `oc_validar` ni alterar el payload, y `oc_crear` revalida todo. |
+| Un correo dice "No aprobado" y se toma como aprobado (supuesto 7). | RC2 exige además que el remitente sea aprobador del centro, y la evidencia con el texto completo acompaña la OC. En producción: detección de negaciones o confirmación del líder por un flujo propio. |
+| Estado en memoria: en Vercel, una instancia nueva empieza sin sesiones ni OC previas. | Para la demo, reiniciar antes de empezar y hacer cada caso en una sola tanda. En producción, sesiones, numeración e idempotencia en una base de datos o Redis, o desplegar en un solo proceso (Docker o Railway). |
+| Gasto descontrolado de la clave desde el link público. | Límite por IP, tope de iteraciones por turno y de tokens por sesión; en producción, autenticación y tope de gasto diario. |
+| Filtración de la clave del modelo. | Solo en variables de entorno del backend; filtro en respuestas y logs; `.env` fuera de git y de la imagen Docker; ninguna clave en el historial del repositorio. |
+| Maestros desactualizados (proveedor desactivado, aprobador que cambió de rol). | En producción, consultar proveedores y aprobadores en SAP en tiempo real (`SapAdapter.consultarProveedor`). |
+| Datos personales (emails) en `out/log.jsonl`. | Política de retención, acceso restringido al log y anonimización para analítica. |
+| El proveedor del modelo no responde o declina. | Timeout configurable con mensaje claro, reintento del SDK, fallback del lado del servidor y `demo.ts` como camino sin modelo. |
