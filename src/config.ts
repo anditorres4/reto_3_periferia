@@ -23,7 +23,7 @@ export const leerConfiguracion = (): Configuracion => ({
   puerto: entero("PORT", 3000),
   modelo: texto("MODEL", "claude-opus-5-5"),
   maxIteraciones: entero("MAX_ITERACIONES", 25),
-  maxTokensSesion: entero("MAX_TOKENS_SESION", 400_000),
+  maxTokensSesion: entero("MAX_TOKENS_SESION", 3_000_000),
   timeoutLlmMs: entero("LLM_TIMEOUT_MS", 120_000),
   limiteSolicitudes: entero("LIMITE_SOLICITUDES", 30),
   ventanaLimiteMs: entero("LIMITE_VENTANA_MS", 600_000),

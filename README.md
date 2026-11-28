@@ -25,7 +25,7 @@ bun run dev
 | `ANTHROPIC_API_KEY` | Clave del proveedor. Solo la lee el backend; nunca aparece en respuestas, logs ni en el front. | — |
 | `MODEL` | Modelo de Anthropic. | `claude-opus-5-5` |
 | `MAX_ITERACIONES` | Tope de iteraciones herramienta → modelo por turno (CA1). | `25` |
-| `MAX_TOKENS_SESION` | Tope de tokens (entrada + salida) por sesión. | `400000` |
+| `MAX_TOKENS_SESION` | Tope de tokens (entrada + salida, incluidos los leídos de caché) por conversación. | `3000000` |
 | `LLM_TIMEOUT_MS` | Timeout de cada llamada al modelo. | `120000` |
 | `PORT` | Puerto HTTP. | `3000` |
 | `LIMITE_SOLICITUDES` | Solicitudes por IP a `/api/chat` y `/api/reiniciar` dentro de la ventana. | `30` |
