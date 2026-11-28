@@ -44,6 +44,7 @@ describe.skipIf(!URL_PRUEBA)("almacenamiento en Redis", () => {
 
   afterAll(async () => {
     await vaciarRedis(redis)
+    delete process.env.ALMACEN
     if (urlOriginal === undefined) delete process.env.REDIS_URL
     else process.env.REDIS_URL = urlOriginal
     if (dir) await rm(dir, { recursive: true, force: true })
@@ -74,6 +75,7 @@ describe.skipIf(!URL_PRUEBA)("almacenamiento en Redis", () => {
   test("el turno 1 en una instancia y el \"confirmo\" en otra crean la OC (el fallo visto en Vercel)", async () => {
     await vaciarRedis(redis)
     process.env.REDIS_URL = URL_PRUEBA
+    process.env.ALMACEN = "redis"
     const ultimo = (m: Mensaje[], nombre: string): unknown => {
       const t = [...m].reverse().find((x): x is Extract<Mensaje, { rol: "tool" }> => x.rol === "tool" && x.nombre === nombre)
       return t ? (JSON.parse(t.contenido) as { data: unknown }).data : undefined

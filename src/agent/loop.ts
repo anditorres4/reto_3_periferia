@@ -29,6 +29,10 @@ const SIN_CLAVE =
 
 const total = (t: Tokens): number => t.entrada + t.salida
 
+// El botón "No crear" del front y las negativas explícitas descartan lo pendiente: crear después exige volver a confirmar.
+export const declinaCreacion = (mensaje: string): boolean =>
+  /^\s*(no\s+(crear|la\s+crees|las\s+crees|la\s+crear)|cancelar?)\b/i.test(mensaje)
+
 // El front pinta validación, payload, evidencia y OC creada; el paquete no se envía porque trae el texto completo.
 const CON_DATOS_VISIBLES = new Set(["oc_validar", "oc_construir_payload", "oc_generar_evidencia", "oc_crear"])
 
@@ -126,6 +130,7 @@ export const ejecutarTurno = async (sesion: Sesion, mensaje: string, deps: Depen
   const ctx: Ctx = { directory: deps.directory, sessionId: sesion.id }
   const tokensTurno: Tokens = { entrada: 0, salida: 0 }
   const llamadas: LlamadaVisible[] = []
+  if (declinaCreacion(mensaje)) sesion.pendientes.clear()
   const pendientesAlInicio = new Set(sesion.pendientes)
   let reply = ""
   let terminoNormal = false

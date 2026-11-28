@@ -3,7 +3,7 @@ import { cp, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { definiciones } from "../src/agent/herramientas"
-import { ejecutarTurno, type DependenciasCiclo } from "../src/agent/loop"
+import { declinaCreacion, ejecutarTurno, type DependenciasCiclo } from "../src/agent/loop"
 import { Sesiones } from "../src/agent/sesiones"
 import type { LlmAdapter, LlamadaHerramienta, Mensaje, RespuestaLlm } from "../src/llm/adapter"
 import { aMensajesAnthropic } from "../src/llm/anthropic"
@@ -98,6 +98,33 @@ describe("ciclo del agente", () => {
     const herramientas = log.filter((e) => e.tipo === "herramienta").map((e) => e.nombre)
     expect(herramientas).toEqual(["oc_leer_paquete", "oc_validar", "oc_construir_payload", "oc_generar_evidencia", "oc_crear"])
     expect(log.filter((e) => e.tipo === "modelo").every((e) => typeof e.tokens === "object")).toBe(true)
+  })
+
+  test("\"No crear\" descarta la confirmación pendiente y un \"confirmo\" posterior no crea sin volver a confirmar", async () => {
+    const s = await new Sesiones().obtenerOCrear("s-no-crear")
+    const adapter = new AdapterGuion([
+      ...guionSol004.slice(0, 5),
+      () => decir("De acuerdo, no la creo."),
+      (m) => llamar("oc_crear", { caso: "sol-004", payload: de(ultimoResultado(m, "oc_construir_payload"), "payload"), confirmado: true }),
+      () => decir("Para crearla, primero la vuelvo a preparar."),
+    ])
+    expect((await ejecutarTurno(s, "Procesa sol-004 y no la crees hasta que confirme", deps(adapter))).needsConfirmation).toBe(true)
+    const t2 = await ejecutarTurno(s, "No crear", deps(adapter))
+    expect(t2.needsConfirmation).toBe(false)
+    expect(s.pendientes.size).toBe(0)
+    const t3 = await ejecutarTurno(s, "Confirmo", deps(adapter))
+    expect(t3.toolCalls[0]).toMatchObject({ nombre: "oc_crear", ok: false })
+    expect(t3.toolCalls[0]?.resumen).toContain("confirmado: true solo se acepta")
+  })
+
+  test.each([
+    ["No crear", true],
+    ["no la crees todavía", true],
+    ["Cancelar", true],
+    ["Confirmo", false],
+    ["Procesa la solicitud sol-004 y no la crees hasta que confirme", false],
+  ])("declinaCreacion(%p) = %p", (mensaje, esperado) => {
+    expect(declinaCreacion(mensaje)).toBe(esperado)
   })
 
   test("el modelo no puede confirmar en el mismo turno en que aparecen las confirmaciones", async () => {

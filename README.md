@@ -30,7 +30,8 @@ bun run dev
 | `PORT` | Puerto HTTP. | `3000` |
 | `LIMITE_SOLICITUDES` | Solicitudes por IP a `/api/chat` y `/api/reiniciar` dentro de la ventana. | `30` |
 | `LIMITE_VENTANA_MS` | Ventana del límite por IP. | `600000` (10 min) |
-| `REDIS_URL` (o `KV_URL`) | Redis compartido para sesiones, OC y log de control. Solo hace falta con varias instancias (Vercel); sin valor, todo vive en `out/` y en memoria. | — |
+| `REDIS_URL` (o `KV_URL`) | Redis compartido para sesiones, OC y log de control. Se usa solo en Vercel (`VERCEL=1`) o con `ALMACEN=redis`; en local, en la demo y en Docker todo vive en `out/` y en memoria aunque la variable exista. | — |
+| `ALMACEN` | `redis` para usar Redis fuera de Vercel (por ejemplo, Docker con varias réplicas). | — |
 | `REINICIAR_TOKEN` | Si se define, `POST /api/reiniciar` exige el encabezado `x-reiniciar-token`. | — |
 
 ## Con Docker

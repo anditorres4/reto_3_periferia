@@ -8,7 +8,12 @@ export const CLAVES = {
   control: `${PREFIJO}control`,
 } as const
 
-export const urlRedis = (): string | null => process.env.REDIS_URL?.trim() || process.env.KV_URL?.trim() || null
+// Solo en Vercel o con ALMACEN=redis: así la demo, las pruebas y el uso local siempre escriben en out/,
+// aunque la CLI de Vercel deje REDIS_URL en .env.local.
+const redisHabilitado = (): boolean => process.env.VERCEL === "1" || process.env.ALMACEN?.trim().toLowerCase() === "redis"
+
+export const urlRedis = (): string | null =>
+  redisHabilitado() ? process.env.REDIS_URL?.trim() || process.env.KV_URL?.trim() || null : null
 
 let compartido: RedisClient | null = null
 

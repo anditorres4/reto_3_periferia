@@ -5,5 +5,4 @@ out/
 !.env.example
 *.log
 .vercel
-
 public/
