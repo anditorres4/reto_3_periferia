@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Órdenes de Compra SAP · Agente</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 48rem; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+      .estado { padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: #eef2f7; font-size: 0.9rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Órdenes de Compra SAP</h1>
+    <p class="estado" id="estado">Conectando con el backend…</p>
+    <script type="module">
+      const estado = document.getElementById("estado")
+      fetch("/api/health")
+        .then((r) => r.json())
+        .then((h) => { estado.textContent = `Backend activo · proveedor: ${h.provider} · modelo: ${h.model}` })
+        .catch(() => { estado.textContent = "No se pudo contactar el backend." })
+    </script>
+  </body>
+</html>

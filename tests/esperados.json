@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "comparacion": {
+    "codigos": "bloqueos y confirmaciones se comparan como conjuntos de códigos RC, sin importar el texto del detalle",
+    "derivados": "igualdad exacta de claves y valores",
+    "ignorar": ["fecha", "ts", "sha256", "texto", "detalle"]
+  },
+  "secuencia_demo": [
+    { "paso": 1, "caso": "sol-001", "confirmado": false, "resultado": "creada", "numero_oc": "4500000001", "idempotente": false },
+    { "paso": 2, "caso": "sol-001", "confirmado": false, "resultado": "existente", "numero_oc": "4500000001", "idempotente": true },
+    { "paso": 3, "caso": "sol-002", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
+    { "paso": 4, "caso": "sol-003", "confirmado": false, "resultado": "bloqueada", "numero_oc": null },
+    { "paso": 5, "caso": "sol-004", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 6, "caso": "sol-004", "confirmado": true, "resultado": "creada", "numero_oc": "4500000002", "idempotente": false },
+    { "paso": 7, "caso": "sol-005", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 8, "caso": "sol-005", "confirmado": true, "resultado": "creada", "numero_oc": "4500000003", "idempotente": false },
+    { "paso": 9, "caso": "sol-006", "confirmado": false, "resultado": "pendiente_confirmacion", "numero_oc": null },
+    { "paso": 10, "caso": "sol-006", "confirmado": true, "resultado": "creada", "numero_oc": "4500000004", "idempotente": false }
+  ],
+  "control_csv": {
+    "filas": 10,
+    "ordenes_jsonl_lineas": 4,
+    "retroactivas": ["SOL-2026-005"]
+  },
+  "casos": {
+    "sol-001": {
+      "solicitud_id": "SOL-2026-001",
+      "paquete": {
+        "cotizacion": { "referencia": "COT-TS-2026-0451", "proveedor": "TecnoSuministros S.A.S.", "nit": "900555111", "total": 11400000, "moneda": "COP", "validez_hasta": "2026-09-17" },
+        "aprobacion": { "de": "mlopez@periferia-ficticia.com", "fecha": "2026-08-21", "aprobado": true },
+        "factura": null
+      },
+      "validacion": {
+        "apta": true,
+        "bloqueos": [],
+        "confirmaciones": [],
+        "derivados": {},
+        "retroactiva": false,
+        "proveedor_resuelto_por": "nit"
+      },
+      "payload": {
+        "proveedor": { "codigo_sap": "100234", "nit": "900555111", "nombre": "TecnoSuministros S.A.S." },
+        "moneda": "COP",
+        "condiciones_pago": "Z030",
+        "aprobador_email": "mlopez@periferia-ficticia.com",
+        "posiciones": [
+          { "numero": 10, "cantidad": 120, "unidad": "UN", "precio_unitario": 95000, "centro_costo": "CC-1010", "subarea": "Infraestructura", "indicador_iva": "C1" }
+        ],
+        "excepciones": []
+      },
+      "resultado_final": "creada"
+    },
+    "sol-002": {
+      "solicitud_id": "SOL-2026-002",
+      "paquete": {
+        "cotizacion": { "referencia": "SDN-0093", "proveedor": "Soluciones Digitales del Norte S.A.S.", "nit": "901999000", "total": 8500000, "moneda": "COP", "validez_hasta": "2026-09-05" },
+        "aprobacion": { "de": "mlopez@periferia-ficticia.com", "fecha": "2026-08-22", "aprobado": true },
+        "factura": null
+      },
+      "validacion": {
+        "apta": false,
+        "bloqueos": ["RC1"],
+        "confirmaciones": [],
+        "derivados": {},
+        "retroactiva": false,
+        "proveedor_resuelto_por": null
+      },
+      "payload": null,
+      "resultado_final": "bloqueada"
+    },
+    "sol-003": {
+      "solicitud_id": "SOL-2026-003",
+      "paquete": {
+        "cotizacion": { "referencia": "MA-2026-1177", "proveedor": "Mobiliario Andino S.A.", "nit": "830111222", "total": 74000000, "moneda": "COP", "validez_hasta": "2026-10-04" },
+        "aprobacion": { "de": "fvargas@periferia-ficticia.com", "fecha": "2026-08-25", "aprobado": true },
+        "factura": null
+      },
+      "validacion": {
+        "apta": false,
+        "bloqueos": ["RC2"],
+        "confirmaciones": [],
+        "derivados": {},
+        "retroactiva": false,
+        "proveedor_resuelto_por": "nit"
+      },
+      "payload": null,
+      "resultado_final": "bloqueada"
+    },
+    "sol-004": {
+      "solicitud_id": "SOL-2026-004",
+      "paquete": {
+        "cotizacion": { "referencia": "CA-2026-0310", "proveedor": "Cloud Andina S.A.S.", "nit": "901222333", "total": 26500000, "moneda": "COP", "validez_hasta": "2026-09-14" },
+        "aprobacion": { "de": "dgarcia@periferia-ficticia.com", "fecha": "2026-08-26", "aprobado": true },
+        "factura": null
+      },
+      "validacion": {
+        "apta": true,
+        "bloqueos": [],
+        "confirmaciones": ["RC5"],
+        "confirmacion_valores": { "RC5": { "solicitud": 25000000, "cotizacion": 26500000, "diferencia_pct": 6 } },
+        "derivados": {},
+        "retroactiva": false,
+        "proveedor_resuelto_por": "nit"
+      },
+      "payload": {
+        "proveedor": { "codigo_sap": "100310", "nit": "901222333", "nombre": "Cloud Andina S.A.S." },
+        "moneda": "COP",
+        "condiciones_pago": "Z000",
+        "aprobador_email": "dgarcia@periferia-ficticia.com",
+        "posiciones": [
+          { "numero": 10, "cantidad": 100, "unidad": "H", "precio_unitario": 250000, "centro_costo": "CC-1010", "subarea": "Desarrollo", "indicador_iva": "C1" }
+        ],
+        "excepciones": ["RC5"]
+      },
+      "resultado_final": "creada"
+    },
+    "sol-005": {
+      "solicitud_id": "SOL-2026-005",
+      "paquete": {
+        "cotizacion": { "referencia": "PC-5520", "proveedor": "Papelería Central Ltda.", "nit": "800444555", "total": 3200000, "moneda": "COP", "validez_hasta": "2026-09-04" },
+        "aprobacion": { "de": "rtorres@periferia-ficticia.com", "fecha": "2026-08-28", "aprobado": true },
+        "factura": { "numero": "FC-88231", "fecha": "2026-08-10", "total": 3200000 }
+      },
+      "validacion": {
+        "apta": true,
+        "bloqueos": [],
+        "confirmaciones": ["RC8"],
+        "derivados": {},
+        "retroactiva": true,
+        "proveedor_resuelto_por": "nit"
+      },
+      "payload": {
+        "proveedor": { "codigo_sap": "100118", "nit": "800444555", "nombre": "Papelería Central Ltda." },
+        "moneda": "COP",
+        "condiciones_pago": "Z015",
+        "aprobador_email": "rtorres@periferia-ficticia.com",
+        "posiciones": [
+          { "numero": 10, "cantidad": 1, "unidad": "UN", "precio_unitario": 3200000, "centro_costo": "CC-2020", "subarea": "Compras", "indicador_iva": "C1" }
+        ],
+        "excepciones": ["RC8"]
+      },
+      "resultado_final": "creada"
+    },
+    "sol-006": {
+      "solicitud_id": "SOL-2026-006",
+      "paquete": {
+        "cotizacion": { "referencia": "COT-TS-2026-0468", "proveedor": "TecnoSuministros S.A.S.", "nit": "900555111", "total": 5400000, "moneda": "COP", "validez_hasta": "2026-09-27" },
+        "aprobacion": { "de": "mlopez@periferia-ficticia.com", "fecha": "2026-08-29", "aprobado": true },
+        "factura": null
+      },
+      "validacion": {
+        "apta": true,
+        "bloqueos": [],
+        "confirmaciones": ["RC6"],
+        "derivados": { "indicador_iva": "C1", "condiciones_pago": "Z030" },
+        "retroactiva": false,
+        "proveedor_resuelto_por": "nombre"
+      },
+      "payload": {
+        "proveedor": { "codigo_sap": "100234", "nit": "900555111", "nombre": "TecnoSuministros S.A.S." },
+        "moneda": "COP",
+        "condiciones_pago": "Z030",
+        "aprobador_email": "mlopez@periferia-ficticia.com",
+        "posiciones": [
+          { "numero": 10, "cantidad": 30, "unidad": "UN", "precio_unitario": 180000, "centro_costo": "CC-1010", "subarea": "Soporte", "indicador_iva": "C1" }
+        ],
+        "excepciones": ["RC6", "RC7"]
+      },
+      "resultado_final": "creada"
+    }
+  }
+}
