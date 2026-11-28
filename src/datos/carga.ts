@@ -1,3 +1,4 @@
+import { stat } from "node:fs/promises"
 import { join } from "node:path"
 import type { z } from "zod"
 import { error, exito, mensajeDe, type Resultado } from "../resultado"
@@ -87,8 +88,12 @@ export const rutaCaso = (caso: string): Resultado<string> =>
 export const existeCaso = async (directory: string, caso: string): Promise<Resultado<boolean>> => {
   const ruta = rutaCaso(caso)
   if (!ruta.ok) return ruta
-  const solicitud = await leerTexto(directory, `${ruta.data}/solicitud.json`)
-  return solicitud.ok ? exito(solicitud.data !== null) : solicitud
+  try {
+    return exito((await stat(join(directory, ruta.data))).isDirectory())
+  } catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ENOENT") return exito(false)
+    return error(`No se pudo acceder al caso ${caso}: ${mensajeDe(e)}`)
+  }
 }
 
 export const leerTextoCaso = async (
