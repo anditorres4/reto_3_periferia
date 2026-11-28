@@ -28,32 +28,59 @@ export type Sesion = {
   pendientes: Set<string>
 }
 
+export interface PersistenciaSesiones {
+  leer(id: string): Promise<string | null>
+  escribir(id: string, contenido: string): Promise<void>
+  borrarTodo(): Promise<void>
+}
+
+const serializar = (s: Sesion): string => JSON.stringify({ ...s, pendientes: [...s.pendientes] })
+
+const deserializar = (texto: string): Sesion => {
+  const crudo = JSON.parse(texto) as Omit<Sesion, "pendientes"> & { pendientes: string[] }
+  return { ...crudo, pendientes: new Set(crudo.pendientes) }
+}
+
+const nuevaSesion = (id: string, ahora: Date): Sesion => ({
+  id,
+  creada: ahora.toISOString(),
+  mensajes: [],
+  turnos: [],
+  tokens: { entrada: 0, salida: 0 },
+  pendientes: new Set(),
+})
+
+// Sin persistencia las sesiones viven en memoria; con persistencia (Redis) se leen en cada turno,
+// porque otra instancia pudo haberlas actualizado.
 export class Sesiones {
-  private readonly sesiones = new Map<string, Sesion>()
+  private readonly memoria = new Map<string, Sesion>()
   private readonly colas = new Map<string, Promise<unknown>>()
 
-  limpiar(): void {
-    this.sesiones.clear()
+  constructor(private readonly persistencia: PersistenciaSesiones | null = null) {}
+
+  async limpiar(): Promise<void> {
+    this.memoria.clear()
     this.colas.clear()
+    await this.persistencia?.borrarTodo()
   }
 
-  obtener(id: string): Sesion | undefined {
-    return this.sesiones.get(id)
+  async obtener(id: string): Promise<Sesion | undefined> {
+    if (this.persistencia === null) return this.memoria.get(id)
+    const texto = await this.persistencia.leer(id)
+    return texto === null ? undefined : deserializar(texto)
   }
 
-  obtenerOCrear(id: string, ahora: Date = new Date()): Sesion {
-    const existente = this.sesiones.get(id)
+  async obtenerOCrear(id: string, ahora: Date = new Date()): Promise<Sesion> {
+    const existente = await this.obtener(id)
     if (existente) return existente
-    const nueva: Sesion = {
-      id,
-      creada: ahora.toISOString(),
-      mensajes: [],
-      turnos: [],
-      tokens: { entrada: 0, salida: 0 },
-      pendientes: new Set(),
-    }
-    this.sesiones.set(id, nueva)
+    const nueva = nuevaSesion(id, ahora)
+    if (this.persistencia === null) this.memoria.set(id, nueva)
     return nueva
+  }
+
+  async guardar(s: Sesion): Promise<void> {
+    if (this.persistencia === null) this.memoria.set(s.id, s)
+    else await this.persistencia.escribir(s.id, serializar(s))
   }
 
   // Dos mensajes simultáneos de la misma sesión intercalarían su historial; se atienden en orden.

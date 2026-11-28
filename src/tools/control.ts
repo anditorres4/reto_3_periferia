@@ -1,5 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises"
 import { join } from "node:path"
+import { CLAVES, clienteRedis } from "../almacen/redis"
 
 export const RUTA_CONTROL = "out/control.csv"
 
@@ -25,8 +26,20 @@ export const filaCsv = (f: FilaControl): string =>
     .join(",")
 
 export const registrarIntento = async (directory: string, fila: FilaControl): Promise<void> => {
+  const redis = clienteRedis()
+  if (redis) {
+    await redis.rpush(CLAVES.control, filaCsv(fila))
+    return
+  }
   const ruta = join(directory, RUTA_CONTROL)
   await mkdir(join(directory, "out"), { recursive: true })
   const nuevo = !(await Bun.file(ruta).exists())
   await appendFile(ruta, `${nuevo ? `${ENCABEZADO_CONTROL}\n` : ""}${filaCsv(fila)}\n`, "utf8")
+}
+
+export const leerControl = async (directory: string): Promise<string> => {
+  const redis = clienteRedis()
+  if (redis) return `${[ENCABEZADO_CONTROL, ...(await redis.lrange(CLAVES.control, 0, -1))].join("\n")}\n`
+  const archivo = Bun.file(join(directory, RUTA_CONTROL))
+  return (await archivo.exists()) ? archivo.text() : `${ENCABEZADO_CONTROL}\n`
 }

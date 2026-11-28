@@ -76,7 +76,7 @@ afterAll(async () => {
 describe("ciclo del agente", () => {
   test("sol-004: pide confirmación (CA3) y crea solo tras \"confirmo\"", async () => {
     const sesiones = new Sesiones()
-    const s = sesiones.obtenerOCrear("s-004")
+    const s = await sesiones.obtenerOCrear("s-004")
     const adapter = new AdapterGuion(guionSol004)
 
     const t1 = await ejecutarTurno(s, "Procesa sol-004 y no la crees hasta que confirme", deps(adapter))
@@ -101,7 +101,7 @@ describe("ciclo del agente", () => {
   })
 
   test("el modelo no puede confirmar en el mismo turno en que aparecen las confirmaciones", async () => {
-    const s = new Sesiones().obtenerOCrear("s-auto")
+    const s = await new Sesiones().obtenerOCrear("s-auto")
     const guion: Paso[] = [
       ...guionSol004.slice(0, 4).map((p): Paso => (m) => {
         const r = p(m)
@@ -119,7 +119,7 @@ describe("ciclo del agente", () => {
   })
 
   test("argumentos inválidos vuelven al modelo como error y el ciclo sigue", async () => {
-    const s = new Sesiones().obtenerOCrear("s-args")
+    const s = await new Sesiones().obtenerOCrear("s-args")
     let visto = ""
     const t = await ejecutarTurno(
       s,
@@ -142,13 +142,13 @@ describe("ciclo del agente", () => {
   })
 
   test("herramienta inexistente devuelve error legible", async () => {
-    const s = new Sesiones().obtenerOCrear("s-nada")
+    const s = await new Sesiones().obtenerOCrear("s-nada")
     const t = await ejecutarTurno(s, "x", deps(new AdapterGuion([() => llamar("oc_borrar_todo", {}), () => decir("ok")])))
     expect(t.toolCalls[0]?.resumen).toContain("no existe")
   })
 
   test("CA1: al alcanzar el tope de iteraciones responde con lo que tiene y lo que falta", async () => {
-    const s = new Sesiones().obtenerOCrear("s-tope")
+    const s = await new Sesiones().obtenerOCrear("s-tope")
     const siempre: Paso = () => llamar("oc_leer_paquete", { caso: "sol-001" })
     const t = await ejecutarTurno(s, "procesa", deps(new AdapterGuion([siempre, siempre, siempre, siempre]), { maxIteraciones: 3 }))
     expect(t.reply).toContain("tope de 3 pasos")
@@ -159,7 +159,7 @@ describe("ciclo del agente", () => {
   })
 
   test("tope de tokens por sesión", async () => {
-    const s = new Sesiones().obtenerOCrear("s-tokens")
+    const s = await new Sesiones().obtenerOCrear("s-tokens")
     const siempre: Paso = () => llamar("oc_leer_paquete", { caso: "sol-001" })
     const t = await ejecutarTurno(s, "procesa", deps(new AdapterGuion([siempre, siempre, siempre]), { maxTokensSesion: 1000 }))
     expect(t.reply).toContain("tope de 1000 tokens")
@@ -167,7 +167,7 @@ describe("ciclo del agente", () => {
   })
 
   test("CA5: un error del proveedor se informa en claro y la sesión sigue", async () => {
-    const s = new Sesiones().obtenerOCrear("s-error")
+    const s = await new Sesiones().obtenerOCrear("s-error")
     const adapter = new AdapterGuion([() => error("El modelo no respondió en 120 s."), () => decir("Hola de nuevo.")])
     const t1 = await ejecutarTurno(s, "hola", deps(adapter))
     expect(t1.reply).toContain("El modelo no respondió en 120 s.")
@@ -177,7 +177,7 @@ describe("ciclo del agente", () => {
   })
 
   test("sin clave del proveedor responde con un mensaje claro", async () => {
-    const t = await ejecutarTurno(new Sesiones().obtenerOCrear("s-sin"), "hola", deps(null))
+    const t = await ejecutarTurno(await new Sesiones().obtenerOCrear("s-sin"), "hola", deps(null))
     expect(t.reply).toContain("ANTHROPIC_API_KEY")
   })
 })

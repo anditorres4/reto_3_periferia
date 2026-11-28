@@ -4,6 +4,8 @@ import { Hono } from "hono"
 import { serveStatic } from "hono/bun"
 import { createMiddleware } from "hono/factory"
 import { z } from "zod"
+import { clienteRedis, vaciarRedis } from "./almacen/redis"
+import { persistenciaRedis } from "./almacen/sesiones-redis"
 import { cargarSistema } from "./agent/contexto"
 import { ocultarSecretos } from "./agent/log"
 import { ejecutarTurno } from "./agent/loop"
@@ -13,6 +15,7 @@ import type { LlmAdapter } from "./llm/adapter"
 import { ipDe, LimitadorPorIp } from "./limite"
 import { AnthropicAdapter } from "./llm/anthropic"
 import { mensajeDe } from "./resultado"
+import { leerControl } from "./tools/control"
 
 export const DIRECTORIO_PROYECTO = join(import.meta.dir, "..")
 
@@ -52,7 +55,8 @@ export const vaciarOut = async (directory: string): Promise<void> => {
 }
 
 export const crearApp = (deps: DependenciasApp): Hono => {
-  const sesiones = deps.sesiones ?? new Sesiones()
+  const redis = clienteRedis()
+  const sesiones = deps.sesiones ?? new Sesiones(redis ? persistenciaRedis(redis) : null)
   const limitador = new LimitadorPorIp(deps.config.limiteSolicitudes, deps.config.ventanaLimiteMs)
   const app = new Hono()
 
@@ -68,7 +72,12 @@ export const crearApp = (deps: DependenciasApp): Hono => {
   app.onError((e, c) => c.json({ error: ocultarSecretos(`Error interno del servidor: ${mensajeDe(e)}`) }, 500))
 
   app.get("/api/health", (c) =>
-    c.json({ ok: true, provider: deps.adapter?.proveedor ?? "sin-configurar", model: deps.config.modelo }),
+    c.json({
+      ok: true,
+      provider: deps.adapter?.proveedor ?? "sin-configurar",
+      model: deps.config.modelo,
+      storage: redis ? "redis" : "memoria",
+    }),
   )
 
   app.post("/api/chat", async (c) => {
@@ -77,15 +86,18 @@ export const crearApp = (deps: DependenciasApp): Hono => {
       return c.json({ error: "El cuerpo debe ser JSON { sessionId: string, message: string } con ambos campos no vacíos." }, 400)
     }
     const { sessionId, message } = cuerpo.data
-    const respuesta = await sesiones.enSerie(sessionId, async () =>
-      ejecutarTurno(sesiones.obtenerOCrear(sessionId), message, {
+    const respuesta = await sesiones.enSerie(sessionId, async () => {
+      const sesion = await sesiones.obtenerOCrear(sessionId)
+      const r = await ejecutarTurno(sesion, message, {
         adapter: deps.adapter,
         directory: deps.directory,
         sistema: await cargarSistema(deps.directory),
         maxIteraciones: deps.config.maxIteraciones,
         maxTokensSesion: deps.config.maxTokensSesion,
-      }),
-    )
+      })
+      await sesiones.guardar(sesion)
+      return r
+    })
     return c.json(respuesta)
   })
 
@@ -94,12 +106,15 @@ export const crearApp = (deps: DependenciasApp): Hono => {
       return c.json({ error: "Falta el encabezado x-reiniciar-token o no es válido." }, 401)
     }
     await vaciarOut(deps.directory)
-    sesiones.limpiar()
+    await sesiones.limpiar()
+    if (redis) await vaciarRedis(redis)
     return c.json({ ok: true, mensaje: "out/ quedó vacío y se cerraron las sesiones: la próxima OC será la 4500000001." })
   })
 
-  app.get("/api/sessions/:id", (c) => {
-    const s = sesiones.obtener(c.req.param("id"))
+  app.get("/api/control", async (c) => c.text(await leerControl(deps.directory), 200, { "content-type": "text/csv; charset=utf-8" }))
+
+  app.get("/api/sessions/:id", async (c) => {
+    const s = await sesiones.obtener(c.req.param("id"))
     return s ? c.json(vistaSesion(s)) : c.json({ error: "No existe esa sesión." }, 404)
   })
 

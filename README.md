@@ -30,6 +30,7 @@ bun run dev
 | `PORT` | Puerto HTTP. | `3000` |
 | `LIMITE_SOLICITUDES` | Solicitudes por IP a `/api/chat` y `/api/reiniciar` dentro de la ventana. | `30` |
 | `LIMITE_VENTANA_MS` | Ventana del límite por IP. | `600000` (10 min) |
+| `REDIS_URL` (o `KV_URL`) | Redis compartido para sesiones, OC y log de control. Solo hace falta con varias instancias (Vercel); sin valor, todo vive en `out/` y en memoria. | — |
 | `REINICIAR_TOKEN` | Si se define, `POST /api/reiniciar` exige el encabezado `x-reiniciar-token`. | — |
 
 ## Con Docker
@@ -60,7 +61,8 @@ bunx tsc --noEmit
 |---|---|---|
 | `POST` | `/api/chat` | `{ sessionId, message }` → `{ reply, toolCalls[], needsConfirmation, tokens: { turno, sesion, maxSesion } }` |
 | `GET` | `/api/sessions/:id` | Historial de la sesión: turnos con texto, llamadas a herramientas y tokens; casos pendientes de confirmación. |
-| `GET` | `/api/health` | `{ ok, provider, model }`, sin claves. |
+| `GET` | `/api/health` | `{ ok, provider, model, storage }`, sin claves. `storage` es `redis` o `memoria`. |
+| `GET` | `/api/control` | El log de control (`control.csv`) que consume contabilidad, desde `out/` o desde Redis. |
 | `POST` | `/api/reiniciar` | Vacía `out/` y cierra las sesiones para empezar la demo desde cero (la siguiente OC vuelve a ser 4500000001). |
 
 `/api/chat` y `/api/reiniciar` tienen límite de solicitudes por IP; al superarlo responden 429 con `Retry-After`.
@@ -125,7 +127,7 @@ vercel deploy --prod --yes
 curl https://reto-03-ordenes-compra.vercel.app/api/health
 ```
 
-Limitación: en Vercel cada instancia de la función tiene su propia memoria y su propio `/tmp`. Mientras la instancia sigue activa (el caso normal en una demo), la sesión, el historial y la numeración de OC se conservan entre mensajes. Si Vercel arranca una instancia nueva (tras un rato sin uso o con tráfico concurrente), esa instancia empieza con sesiones vacías y `out/` limpio. Para uso real, las sesiones y el SAP simulado irían a un almacenamiento compartido (por ejemplo, Redis o una base de datos); Docker o Railway, con un solo proceso, no tienen esta limitación.
+Estado compartido: en Vercel cada instancia de la función tiene su propia memoria y su propio `/tmp`, y un mensaje puede caer en una instancia distinta a la del anterior (por un despliegue nuevo, inactividad o tráfico). Por eso, con `REDIS_URL` configurado (Upstash Redis del Marketplace de Vercel, plan gratis), las sesiones, la numeración e idempotencia de OC y el log de control viven en Redis y cualquier instancia continúa la conversación. `out/<caso>/` (evidencia y trazabilidad) se regenera de forma determinista en cada instancia. Para crear el almacén: `vercel integration add upstash/upstash-kv --plan free -m primaryRegion=iad1` (la primera vez pide aceptar los términos de Upstash en el navegador).
 
 ## Despliegue alternativo en Railway
 

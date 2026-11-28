@@ -42,7 +42,7 @@ describe("API", () => {
     const r = await app().request("/api/health")
     const texto = await r.text()
     expect(r.status).toBe(200)
-    expect(JSON.parse(texto)).toEqual({ ok: true, provider: "prueba", model: leerConfiguracion().modelo })
+    expect(JSON.parse(texto)).toEqual({ ok: true, provider: "prueba", model: leerConfiguracion().modelo, storage: "memoria" })
     expect(texto).not.toContain(CLAVE)
   })
 
