@@ -279,14 +279,13 @@ Para producción, además: autenticación de usuarios (no-objetivo del reto), re
 
 ## 11. Uso de IA
 
-
 | Asistente | Para qué lo usé |
 |---|---|
-| Claude (chat) | diseño de la solución, análisis del PRD y de los casos, ajuste de prompts|
+| Claude (chat) | diseño de la solución, análisis del PRD y de los casos, ajuste de prompts |
 | Claude Code | construcción del código por etapas (base, HU-1 a HU-6, ciclo del agente, front, despliegue, módulo), pruebas, verificación en navegador headless y en el link público |
-| Codex | Contra-agente de desarrollo y validador de codigo. Agente en calidad de revisor de seguridad e integridad. |
+| Codex | Contra-agente de desarrollo y validador de código. Agente en calidad de revisor de seguridad e integridad. |
 
-Cómo trabajé con ellos: el PRD como fuente de verdad, un archivo de reglas permanentes para el asistente, un plan con la tabla de casos esperados antes de escribir código, verificación con `bun test`, `bunx tsc --noEmit` y `bun run demo.ts` en cada etapa. Segmente el desarrollo en diversos bloques auditables y realize diferentes revisiones de codigo e integridad para que el auditor sin y con contexto pueda validar las acciones.
+Cómo trabajé con ellos: el PRD como fuente de verdad, un archivo de reglas permanentes para el asistente, un plan con la tabla de casos esperados antes de escribir código, verificación con `bun test`, `bunx tsc --noEmit` y `bun run demo.ts` en cada etapa. Segmenté el desarrollo en diversos bloques auditables y realicé diferentes revisiones de código e integridad para que el auditor, con y sin contexto, pueda validar las acciones.
 
 Qué descarté de lo que me propusieron y por qué:
 
@@ -294,7 +293,7 @@ Qué descarté de lo que me propusieron y por qué:
 - Propuso reportar la factura como faltante solo cuando el correo la declaraba; lo cambié para cumplir HU-1 tal como está escrita (supuesto 1).
 - Propuso el prompt en español; lo pasé a inglés (supuesto 31).
 
-Qué revisé a mano: Estructura de codigo, organizacion, riezgos y segmentacion de desarrollo, uso de metodologias, buenas practicas y las decisiones especificas en los supuestos.
+Qué revisé a mano: estructura de código, organización, riesgos y segmentación del desarrollo, uso de metodologías, buenas prácticas y las decisiones específicas en los supuestos.
 
 ## 12. Riesgos de producción
 
